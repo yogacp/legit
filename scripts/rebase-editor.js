@@ -1,5 +1,5 @@
 // Called by git as GIT_SEQUENCE_EDITOR ("todo <file>") and GIT_EDITOR ("message <file>") during a
-// rebase started by lazygit-ui. The plan lives in the repository's git dir; no user text ever
+// rebase started by Legit. The plan lives in the repository's git dir; no user text ever
 // reaches a shell command line.
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -17,7 +17,7 @@ export function messageFor(plan, doneText) {
 
 function main() {
   const [mode, target] = process.argv.slice(2);
-  const planPath = process.env.LAZYGIT_UI_REBASE_PLAN;
+  const planPath = process.env.LEGIT_REBASE_PLAN;
   if (!planPath || !target) process.exit(1);
   const plan = JSON.parse(readFileSync(planPath, 'utf8'));
 

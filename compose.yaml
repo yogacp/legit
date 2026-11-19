@@ -1,18 +1,20 @@
+# Each setting reads LEGIT_* first and falls back to the LAZYGIT_UI_* name used before the rename
+name: legit
 services:
-  lazygit-ui:
+  legit:
     build: .
     init: true
     ports:
       # Loopback only: the UI can run git commands, so it must not be reachable from the network
-      - "127.0.0.1:${LAZYGIT_UI_PORT:-4317}:4317"
+      - "127.0.0.1:${LEGIT_PORT:-${LAZYGIT_UI_PORT:-4317}}:4317"
     environment:
-      PUBLIC_PORT: "${LAZYGIT_UI_PORT:-4317}"
-      ALLOWED_HOSTS: "127.0.0.1:${LAZYGIT_UI_PORT:-4317},localhost:${LAZYGIT_UI_PORT:-4317}"
-      LAZYGIT_UI_TOKEN: "${LAZYGIT_UI_TOKEN:-}"
-      LAZYGIT_UI_CLONE_PROTOCOLS: "${LAZYGIT_UI_CLONE_PROTOCOLS:-https,ssh}"
+      PUBLIC_PORT: "${LEGIT_PORT:-${LAZYGIT_UI_PORT:-4317}}"
+      ALLOWED_HOSTS: "127.0.0.1:${LEGIT_PORT:-${LAZYGIT_UI_PORT:-4317}},localhost:${LEGIT_PORT:-${LAZYGIT_UI_PORT:-4317}}"
+      LEGIT_TOKEN: "${LEGIT_TOKEN:-${LAZYGIT_UI_TOKEN:-}}"
+      LEGIT_CLONE_PROTOCOLS: "${LEGIT_CLONE_PROTOCOLS:-${LAZYGIT_UI_CLONE_PROTOCOLS:-https,ssh}}"
     volumes:
       - type: bind
-        source: "${LAZYGIT_UI_ROOT:?Set LAZYGIT_UI_ROOT to the absolute path of your workspace folder}"
+        source: "${LEGIT_ROOT:-${LAZYGIT_UI_ROOT:?Set LEGIT_ROOT to the absolute path of your workspace folder}}"
         target: /workspace
         bind:
           create_host_path: false

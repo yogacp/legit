@@ -104,7 +104,7 @@ export function createRootManager({ home, initialRoot = null, locked = false, en
   function set(value) {
     if (locked) throw new HttpError(409, 'The workspace folder is set by the environment or the command line and cannot be changed here');
     const real = resolveInHome(value, { allowHome: false });
-    if (envFile) setEnvValue(envFile, 'LAZYGIT_UI_ROOT', real);
+    if (envFile) setEnvValue(envFile, 'LEGIT_ROOT', real, { replaces: ['LAZYGIT_UI_ROOT'] });
     root = real;
     return real;
   }

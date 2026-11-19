@@ -1,5 +1,5 @@
-const TOKEN_KEY = 'lazygit-ui-token';
-const TOKEN_HEADER = 'x-lazygit-token';
+const TOKEN_KEY = 'legit-token';
+const TOKEN_HEADER = 'x-legit-token';
 
 let token = null;
 

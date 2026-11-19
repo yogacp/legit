@@ -6,7 +6,7 @@ import { buildRebasePlan, MAX_REBASE_COMMITS, shellQuote } from './rebase-plan.j
 import { HttpError, one, requireConfirm } from './validate.js';
 
 const EDITOR_SCRIPT = join(PROJECT_DIR, 'scripts', 'rebase-editor.js');
-const PLAN_NAME = 'lazygit-ui-rebase.json';
+const PLAN_NAME = 'legit-rebase.json';
 const REBASE_TIMEOUT = 10 * 60_000;
 
 const editorCommand = (mode) => `${shellQuote(process.execPath)} ${shellQuote(EDITOR_SCRIPT)} ${mode}`;
@@ -19,7 +19,7 @@ export async function planFile(repo) {
 export async function rebaseEditorEnv(repo) {
   const path = await planFile(repo);
   if (!path || !existsSync(path)) return undefined;
-  return { GIT_EDITOR: editorCommand('message'), LAZYGIT_UI_REBASE_PLAN: path };
+  return { GIT_EDITOR: editorCommand('message'), LEGIT_REBASE_PLAN: path };
 }
 
 export async function clearPlanIfFinished(repo) {
@@ -92,7 +92,7 @@ export function rebaseRoutes({ repo, run, out, exclusive, currentBranch, resolve
           env: {
             GIT_SEQUENCE_EDITOR: editorCommand('todo'),
             GIT_EDITOR: editorCommand('message'),
-            LAZYGIT_UI_REBASE_PLAN: path,
+            LEGIT_REBASE_PLAN: path,
           },
         });
 

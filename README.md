@@ -1,27 +1,27 @@
-# lazygit-ui
+# Legit
 
-A local browser interface for git, in the spirit of [lazygit](https://github.com/jesseduffield/lazygit): pick a repository from your workspace folder or clone a new one, then work in Files, Branches, Commits and Stash panels with a diff viewer and lazygit-style keys, browse the history as a commit graph, and fetch, pull and push. It does not need the lazygit CLI; it runs `git` directly.
+Legit ("le git") is a local browser interface for git, in the spirit of [lazygit](https://github.com/jesseduffield/lazygit): pick a repository from your workspace folder or clone a new one, then work in Files, Branches, Commits and Stash panels with a diff viewer and lazygit-style keys, browse the history as a commit graph, and fetch, pull and push. It does not need the lazygit CLI; it runs `git` directly.
 
 Svelte 5 frontend, dependency-free Node server. Visual design follows the Cursor `DESIGN.md` (warm cream canvas, hairlines, one orange action) with a warm dark variant.
 
 ## Quick start
 
-Clone this repository, then run the setup for your system. It checks git and Node.js 22+ (and offers to install them, asking first), installs dependencies, builds, runs the doctor and opens lazygit-ui in your browser, where you choose your workspace folder.
+Clone this repository, then run the setup for your system. It checks git and Node.js 22+ (and offers to install them, asking first), installs dependencies, builds, runs the doctor and opens Legit in your browser, where you choose your workspace folder.
 
 ```bash
 ./setup.sh          # macOS, Linux
 setup.cmd           # Windows (Command Prompt or double-click)
 ```
 
-Next time, just run `npm start`. It prints a link like `http://localhost:4317/?t=<token>` and opens it; the token is the session credential and is removed from the address bar after load. If lazygit-ui is already running on that port, `npm start` prints the same link again (and opens it) instead of failing; the link is kept in `.lazygit-ui/session-<port>.json`, readable only by you and removed when the server stops.
+Next time, just run `npm start`. It prints a link like `http://localhost:4317/?t=<token>` and opens it; the token is the session credential and is removed from the address bar after load. If Legit is already running on that port, `npm start` prints the same link again (and opens it) instead of failing; the link is kept in `.legit/session-<port>.json`, readable only by you and removed when the server stops.
 
 Setup options: `--root <folder>` sets the workspace folder up front, `--no-start` stops after the doctor, `--yes` accepts the defaults.
 
 ## Workspace and cloning
 
-lazygit-ui shows every git repository inside the workspace folder, two levels deep, so both `app` and `team/app` layouts work. Hidden folders and `node_modules` are skipped. Repositories are shown as a tree: parent folders open and close with a click or the arrow keys (Right opens, Left closes, `*` opens all), the header has **Expand all** and **Collapse all**, and the browser remembers which folders you closed.
+Legit shows every git repository inside the workspace folder, two levels deep, so both `app` and `team/app` layouts work. Hidden folders and `node_modules` are skipped. Repositories are shown as a tree: parent folders open and close with a click or the arrow keys (Right opens, Left closes, `*` opens all), the header has **Expand all** and **Collapse all**, and the browser remembers which folders you closed.
 
-The first time, lazygit-ui asks you to choose that folder in the browser: pick one of the common folders it finds (`~/Projects`, `~/Developer`, `~/Documents`, …) or browse to any folder inside your home folder, create a new one if you need to, and press **Use this folder**. Change it later with **Change** next to the folder name on the Repositories screen. The choice is saved as `LAZYGIT_UI_ROOT` in `.env`. When `LAZYGIT_UI_ROOT` comes from the environment (as in Docker) or the folder is passed on the command line (`npm run serve -- ~/work`), it is fixed and marked as such in the UI.
+The first time, Legit asks you to choose that folder in the browser: pick one of the common folders it finds (`~/Projects`, `~/Developer`, `~/Documents`, …) or browse to any folder inside your home folder, create a new one if you need to, and press **Use this folder**. Change it later with **Change** next to the folder name on the Repositories screen. The choice is saved as `LEGIT_ROOT` in `.env`. When `LEGIT_ROOT` comes from the environment (as in Docker) or the folder is passed on the command line (`npm run serve -- ~/work`), it is fixed and marked as such in the UI.
 
 To clone, paste a URL in **Clone a repository** and choose HTTPS or SSH (the switch converts the URL between both forms). The optional folder can be nested, like `team/app`, and always stays inside the workspace.
 
@@ -77,33 +77,33 @@ The same checks are behind the stethoscope button in the UI.
 
 ```bash
 cat > .env <<'EOF'
-LAZYGIT_UI_ROOT=/absolute/path/to/your/workspace
+LEGIT_ROOT=/absolute/path/to/your/workspace
 EOF
 docker compose up --build -d
-docker compose logs lazygit-ui            # shows the link with the token
-docker compose exec lazygit-ui node scripts/doctor.js
+docker compose logs legit                 # shows the link with the token
+docker compose exec legit node scripts/doctor.js
 docker compose down
 ```
 
-- The port is published on `127.0.0.1` only (`LAZYGIT_UI_PORT` changes it, default 4317).
+- The port is published on `127.0.0.1` only (`LEGIT_PORT` changes it, default 4317).
 - The workspace is mounted at `/workspace`; `~/.gitconfig` is mounted read-only so commits use your identity. Compose refuses to start if either is missing, instead of creating them as empty folders.
 - The container runs as the non-root `node` user (uid 1000) with a read-only root filesystem and all capabilities dropped. On Linux, the workspace must be writable by uid 1000.
-- **SSH clones in Docker**: add `COMPOSE_FILE=compose.yaml:compose.ssh.yaml` to `.env` (Windows: `;` instead of `:`). The container then uses your ssh-agent through its socket; private keys never enter the container, and `~/.ssh/known_hosts` is mounted read-only so host keys stay checked. Load your key with `ssh-add` first. On Linux, also set `LAZYGIT_UI_SSH_AGENT=$SSH_AUTH_SOCK`. Docker Desktop's agent socket is owned by root, so this file adds group 0 to the container user; that is an accepted trade-off given the read-only filesystem and dropped capabilities.
-- **Private HTTPS clones do not work in Docker** (there is no credential manager in the container). Use SSH there, or run lazygit-ui natively.
+- **SSH clones in Docker**: add `COMPOSE_FILE=compose.yaml:compose.ssh.yaml` to `.env` (Windows: `;` instead of `:`). The container then uses your ssh-agent through its socket; private keys never enter the container, and `~/.ssh/known_hosts` is mounted read-only so host keys stay checked. Load your key with `ssh-add` first. On Linux, also set `LEGIT_SSH_AGENT=$SSH_AUTH_SOCK`. Docker Desktop's agent socket is owned by root, so this file adds group 0 to the container user; that is an accepted trade-off given the read-only filesystem and dropped capabilities.
+- **Private HTTPS clones do not work in Docker** (there is no credential manager in the container). Use SSH there, or run Legit natively.
 
 ## Configuration
 
-Set these in `.env` (setup writes `LAZYGIT_UI_ROOT`) or in the environment.
+Set these in `.env` (setup writes `LEGIT_ROOT`) or in the environment. Each `LEGIT_*` setting also accepts its name from before the rename (`LAZYGIT_UI_ROOT`, `LAZYGIT_UI_TOKEN`, …); the new name wins when both are set, and choosing a workspace in the UI replaces an old `LAZYGIT_UI_ROOT` line in `.env` with `LEGIT_ROOT`.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `LAZYGIT_UI_ROOT` | none (chosen in the UI) | Workspace folder; repositories are listed and cloned here. Written by the UI; set in the environment to fix it |
+| `LEGIT_ROOT` | none (chosen in the UI) | Workspace folder; repositories are listed and cloned here. Written by the UI; set in the environment to fix it |
 | `PORT` | `4317` | Listen port |
 | `HOST` | `127.0.0.1` | Listen address |
 | `ALLOWED_HOSTS` | `127.0.0.1:PORT,localhost:PORT` | `Host` header allowlist (DNS-rebinding guard) |
-| `LAZYGIT_UI_TOKEN` | random per start | Fixed token, at least 16 characters |
-| `LAZYGIT_UI_CLONE_PROTOCOLS` | `https,ssh` | Protocols allowed for clone, fetch, pull and push; `http` can be added for a server without TLS (credentials then travel unencrypted) |
-| `LAZYGIT_UI_CLONE_TIMEOUT_MIN` | `30` | Time limit in minutes for clone, fetch, pull and push |
+| `LEGIT_TOKEN` | random per start | Fixed token, at least 16 characters |
+| `LEGIT_CLONE_PROTOCOLS` | `https,ssh` | Protocols allowed for clone, fetch, pull and push; `http` can be added for a server without TLS (credentials then travel unencrypted) |
+| `LEGIT_CLONE_TIMEOUT_MIN` | `30` | Time limit in minutes for clone, fetch, pull and push |
 
 ## Keys
 

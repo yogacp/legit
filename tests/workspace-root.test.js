@@ -101,7 +101,7 @@ describe('choosing the workspace', () => {
     const res = await server.post('/api/workspace', { path: projects });
     expect(res.status).toBe(200);
     expect((await json(res)).root).toBe(join('~', 'Projects'));
-    expect(readFileSync(envFile, 'utf8')).toBe(`PORT=4317\nLAZYGIT_UI_ROOT=${projects}\n`);
+    expect(readFileSync(envFile, 'utf8')).toBe(`PORT=4317\nLEGIT_ROOT=${projects}\n`);
     expect((await json(await server.get('/api/meta'))).rootPath).toBe(projects);
     expect((await json(await server.get('/api/repos'))).repos).toEqual(['shop']);
     expect((await server.get('/api/status?repo=shop')).status).toBe(200);

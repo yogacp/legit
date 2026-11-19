@@ -5,15 +5,18 @@
 
   let { root, rootKey, repos, loaded, error = '', selected = $bindable(null), onopen, onrefresh } = $props();
 
-  const storageKey = $derived(`lazygit-ui-collapsed:${rootKey ?? root}`);
+  const storageKey = $derived(`legit-collapsed:${rootKey ?? root}`);
+  // Name used before the rename to Legit
+  const legacyKey = $derived(`lazygit-ui-collapsed:${rootKey ?? root}`);
   let collapsed = $state(new Set());
   let list = $state();
 
   // Collapsed folders are remembered per workspace; new folders start open
   $effect(() => {
     const key = storageKey;
+    const legacy = legacyKey;
     try {
-      collapsed = new Set(JSON.parse(localStorage.getItem(key) ?? '[]'));
+      collapsed = new Set(JSON.parse(localStorage.getItem(key) ?? localStorage.getItem(legacy) ?? '[]'));
     } catch {
       collapsed = new Set();
     }

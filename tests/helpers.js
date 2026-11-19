@@ -69,7 +69,7 @@ export async function startServer(repoOrRoot, { root, repoName, unconfigured = f
     fetch(base + withRepo(path), {
       method,
       headers: {
-        ...(token ? { 'x-lazygit-token': token } : {}),
+        ...(token ? { 'x-legit-token': token } : {}),
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         ...headers,
       },
