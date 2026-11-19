@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { PROJECT_DIR } from '../server/config.js';
 import { explainGitError, parseGitVersion, repoChecks, summarize, systemChecks } from '../server/doctor.js';
 import { explainRemote } from '../scripts/doctor.js';
 import { makeRepo, makeRoot, sh, startServer, write } from './helpers.js';
@@ -59,6 +61,13 @@ describe('systemChecks', () => {
   it('fails for a workspace folder that does not exist', async () => {
     const results = byId(await systemChecks({ root: join(makeRoot(), 'missing') }));
     expect(results.workspace.status).toBe('fail');
+  });
+
+  // A child process, because Node reports a deprecation only once per process
+  it('runs without a chosen workspace and without deprecation warnings', () => {
+    const script = "const m = await import('./server/doctor.js'); const r = await m.systemChecks({ root: null }); console.log(r.find((c) => c.id === 'workspace').status);";
+    const out = execFileSync(process.execPath, ['--throw-deprecation', '--input-type=module', '-e', script], { cwd: PROJECT_DIR, encoding: 'utf8', stdio: 'pipe' });
+    expect(out.trim()).toBe('warn');
   });
 });
 
