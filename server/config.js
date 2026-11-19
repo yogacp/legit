@@ -40,8 +40,10 @@ export function readConfig(argv = process.argv.slice(2), env = process.env) {
   const token = env.LAZYGIT_UI_TOKEN || null;
   if (token && token.length < MIN_TOKEN_LENGTH) throw new Error(`LAZYGIT_UI_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters`);
 
+  const rootValue = positional[0] ?? env.LAZYGIT_UI_ROOT ?? '';
   return {
-    root: resolve(expandHome(positional[0] ?? env.LAZYGIT_UI_ROOT ?? '~/Projects')),
+    root: rootValue.trim() === '' ? null : resolve(expandHome(rootValue.trim())),
+    rootFromArgs: positional[0] !== undefined,
     host: env.HOST ?? '127.0.0.1',
     port,
     publicPort,

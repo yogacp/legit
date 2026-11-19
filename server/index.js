@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp } from './app.js';
-import { loadEnv, PROJECT_DIR, readConfig } from './config.js';
+import { ENV_FILE, loadEnv, PROJECT_DIR, readConfig } from './config.js';
 import { findRunning, removeSession, sessionPath, writeSession } from './session.js';
 
 function fail(message) {
@@ -30,6 +30,8 @@ function banner(title, url, footer) {
 const distDir = join(PROJECT_DIR, 'dist');
 if (!existsSync(join(distDir, 'index.html'))) fail('dist/ is missing. Run "npm run build" first (or use "npm start").');
 
+// A root from the real environment (Docker, the shell) or the command line is fixed; one from .env can be changed in the UI
+const rootFromEnvironment = Boolean(process.env.LAZYGIT_UI_ROOT);
 let config;
 try {
   loadEnv();
@@ -37,15 +39,21 @@ try {
 } catch (error) {
   fail(error.message);
 }
-if (!existsSync(config.root) || !statSync(config.root).isDirectory()) {
-  fail(`workspace folder ${config.root} does not exist. Create it, or set LAZYGIT_UI_ROOT in .env (npm run setup does this).`);
+const rootLocked = config.rootFromArgs || rootFromEnvironment;
+let root = config.root;
+if (root && (!existsSync(root) || !statSync(root).isDirectory())) {
+  if (rootLocked) fail(`workspace folder ${root} does not exist.`);
+  process.stderr.write(`lazygit-ui: workspace folder ${root} from .env does not exist; choose another one in the browser.\n`);
+  root = null;
 }
 
 const token = config.token ?? randomBytes(24).toString('base64url');
 const url = `http://localhost:${config.publicPort}/?t=${token}`;
 const session = sessionPath(PROJECT_DIR, config.port);
 const server = createApp({
-  root: config.root,
+  root,
+  rootLocked,
+  envFile: ENV_FILE,
   token,
   hosts: config.hosts,
   distDir,
@@ -66,12 +74,12 @@ server.on('error', async (error) => {
 
 server.listen(config.port, config.host, () => {
   try {
-    writeSession(session, { url, token, port: config.port, root: config.root, pid: process.pid, startedAt: new Date().toISOString() });
+    writeSession(session, { url, token, port: config.port, pid: process.pid, startedAt: new Date().toISOString() });
   } catch (error) {
     // The Docker image has a read-only filesystem; the link is still printed below
     process.stderr.write(`lazygit-ui: could not save ${session} (${error.code ?? error.message}); a second npm start will not find this server.\n`);
   }
-  banner(`lazygit-ui is running · workspace ${config.root}`, url, 'Press Ctrl+C to stop.');
+  banner(root ? `lazygit-ui is running · workspace ${root}` : 'lazygit-ui is running · choose your workspace folder in the browser', url, 'Press Ctrl+C to stop.');
   if (config.open) openBrowser(url);
 });
 

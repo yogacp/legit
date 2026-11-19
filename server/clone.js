@@ -58,10 +58,10 @@ function isEmptyDir(path) {
   }
 }
 
-export function createCloner({ workspace, protocols = DEFAULT_PROTOCOLS, runner }) {
+export function createCloner({ getWorkspace, protocols = DEFAULT_PROTOCOLS, runner }) {
   function start(body) {
     const source = parseCloneUrl(body.url, protocols);
-    const { rel, target } = workspace.targetPath(
+    const { rel, target } = getWorkspace().targetPath(
       typeof body.folder === 'string' && body.folder.trim() !== '' ? body.folder.trim() : source.name,
     );
     if (existsSync(target) && !isEmptyDir(target)) throw new HttpError(409, `Folder ${rel} already exists and is not empty`);

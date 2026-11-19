@@ -1,23 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { ENV_FILE, expandHome, PROJECT_DIR } from '../server/config.js';
-
-export function upsertEnv(text, key, value) {
-  if (/[\r\n]/.test(value)) throw new Error(`${key} must be a single line`);
-  const line = `${key}=${value}`;
-  const lines = text === '' ? [] : text.replace(/\r?\n$/, '').split(/\r?\n/);
-  const index = lines.findIndex((l) => l.startsWith(`${key}=`));
-  if (index >= 0) lines[index] = line;
-  else lines.push(line);
-  return `${lines.join('\n')}\n`;
-}
-
-export function readEnvValue(text, key) {
-  const line = text.split(/\r?\n/).find((l) => l.startsWith(`${key}=`));
-  return line ? line.slice(key.length + 1).trim() : undefined;
-}
+import { setEnvValue } from '../server/env-file.js';
 
 function argValue(args, name) {
   const index = args.indexOf(name);
@@ -44,22 +30,19 @@ async function main() {
   };
 
   try {
-    const envText = existsSync(ENV_FILE) ? readFileSync(ENV_FILE, 'utf8') : '';
-
-    step('Workspace folder');
-    console.log('lazygit-ui lists the repositories in this folder, and clones new ones into it.');
-    const current = argValue(args, '--root') ?? readEnvValue(envText, 'LAZYGIT_UI_ROOT') ?? '~/Projects';
-    const answer = argValue(args, '--root') ?? (await ask(`Folder [${current}]: `, current));
-    const root = resolve(expandHome(answer));
-
-    if (!existsSync(root)) {
-      if (!(await confirm(`${root} does not exist. Create it?`, true))) throw new Error('Workspace folder is required.');
-      mkdirSync(root, { recursive: true });
-    } else if (!statSync(root).isDirectory()) {
-      throw new Error(`${root} is not a folder.`);
+    const rootArg = argValue(args, '--root');
+    if (rootArg) {
+      step('Workspace folder');
+      const root = resolve(expandHome(rootArg));
+      if (!existsSync(root)) {
+        if (!(await confirm(`${root} does not exist. Create it?`, true))) throw new Error('Workspace folder is required.');
+        mkdirSync(root, { recursive: true });
+      } else if (!statSync(root).isDirectory()) {
+        throw new Error(`${root} is not a folder.`);
+      }
+      setEnvValue(ENV_FILE, 'LAZYGIT_UI_ROOT', root);
+      console.log(`Saved LAZYGIT_UI_ROOT=${root} to .env`);
     }
-    writeFileSync(ENV_FILE, upsertEnv(envText, 'LAZYGIT_UI_ROOT', root));
-    console.log(`Saved LAZYGIT_UI_ROOT=${root} to .env`);
 
     step('Build');
     if (run([join(PROJECT_DIR, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'warn']) !== 0) {
@@ -74,7 +57,7 @@ async function main() {
     }
 
     if (args.includes('--no-start')) {
-      console.log('\nSetup done. Start lazygit-ui with: npm start');
+      console.log('\nSetup done. Start lazygit-ui with: npm start (choose or change the workspace folder in the browser).');
       return;
     }
     rl?.close();
