@@ -13,7 +13,7 @@ Clone this repository, then run the setup for your system. It checks git and Nod
 setup.cmd           # Windows (Command Prompt or double-click)
 ```
 
-Next time, just run `npm start`. It prints a link like `http://127.0.0.1:4317/?t=<token>` and opens it; the token is the session credential and is removed from the address bar after load.
+Next time, just run `npm start`. It prints a link like `http://localhost:4317/?t=<token>` and opens it; the token is the session credential and is removed from the address bar after load. If lazygit-ui is already running on that port, `npm start` prints the same link again (and opens it) instead of failing; the link is kept in `.lazygit-ui/session-<port>.json`, readable only by you and removed when the server stops.
 
 Setup options: `--root <folder>` skips the folder question, `--no-start` stops after the doctor, `--yes` accepts the defaults.
 

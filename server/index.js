@@ -4,6 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp } from './app.js';
 import { loadEnv, PROJECT_DIR, readConfig } from './config.js';
+import { findRunning, removeSession, sessionPath, writeSession } from './session.js';
 
 function fail(message) {
   process.stderr.write(`lazygit-ui: ${message}\n`);
@@ -22,6 +23,10 @@ function openBrowser(url) {
   child.unref();
 }
 
+function banner(title, url, footer) {
+  process.stdout.write(`\n  ${title}\n\n  ${url}\n\n${footer ? `  ${footer}\n\n` : ''}`);
+}
+
 const distDir = join(PROJECT_DIR, 'dist');
 if (!existsSync(join(distDir, 'index.html'))) fail('dist/ is missing. Run "npm run build" first (or use "npm start").');
 
@@ -37,6 +42,8 @@ if (!existsSync(config.root) || !statSync(config.root).isDirectory()) {
 }
 
 const token = config.token ?? randomBytes(24).toString('base64url');
+const url = `http://localhost:${config.publicPort}/?t=${token}`;
+const session = sessionPath(PROJECT_DIR, config.port);
 const server = createApp({
   root: config.root,
   token,
@@ -46,18 +53,33 @@ const server = createApp({
   cloneTimeoutMs: config.cloneTimeoutMs,
 });
 
-server.on('error', (error) => {
-  fail(error.code === 'EADDRINUSE' ? `port ${config.port} is already in use. Is lazygit-ui already running?` : error.message);
+server.on('error', async (error) => {
+  if (error.code !== 'EADDRINUSE') fail(error.message);
+  const running = await findRunning(session, config.port);
+  if (running) {
+    banner('lazygit-ui is already running', running.url, 'Stop it with Ctrl+C in the terminal where it started.');
+    if (config.open) openBrowser(running.url);
+    process.exit(0);
+  }
+  fail(`port ${config.port} is already in use by another program. Stop it (find it with: lsof -i :${config.port}), or set PORT in .env.`);
 });
 
 server.listen(config.port, config.host, () => {
-  const url = `http://127.0.0.1:${config.publicPort}/?t=${token}`;
-  process.stdout.write(`lazygit-ui serving workspace ${config.root}\nOpen: ${url}\n`);
+  try {
+    writeSession(session, { url, token, port: config.port, root: config.root, pid: process.pid, startedAt: new Date().toISOString() });
+  } catch (error) {
+    // The Docker image has a read-only filesystem; the link is still printed below
+    process.stderr.write(`lazygit-ui: could not save ${session} (${error.code ?? error.message}); a second npm start will not find this server.\n`);
+  }
+  banner(`lazygit-ui is running · workspace ${config.root}`, url, 'Press Ctrl+C to stop.');
   if (config.open) openBrowser(url);
 });
 
+const cleanup = () => removeSession(session, token);
+process.on('exit', cleanup);
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
+    cleanup();
     server.stopClones();
     server.close(() => process.exit(0));
     server.closeAllConnections();
