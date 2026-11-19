@@ -1,7 +1,8 @@
 import { actionRoutes } from './actions.js';
 import { git } from './git.js';
 import { historyRoutes } from './history.js';
-import { detectOperations } from './operation.js';
+import { detectEditStop, detectOperations } from './operation.js';
+import { rebaseRoutes } from './rebase.js';
 import { parseBranches, parseLog, parseStash, parseStatus } from './parse.js';
 import { cap, withHunks, workingDiffArgs } from './patch.js';
 import { syncRoutes } from './sync.js';
@@ -61,7 +62,8 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     'GET /api/status': async () => {
       const status = parseStatus(await out(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all']));
       const operations = await detectOperations(repo);
-      return { ...status, operations: operations.map((op) => op.kind) };
+      const editStop = operations.some((op) => op.kind === 'rebase') ? await detectEditStop(repo) : null;
+      return { ...status, operations: operations.map((op) => op.kind), editStop };
     },
 
     'GET /api/diff': async ({ query }) => {
@@ -167,5 +169,6 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     ...historyRoutes(ctx),
     ...actionRoutes(ctx),
     ...syncRoutes(ctx),
+    ...rebaseRoutes(ctx),
   };
 }

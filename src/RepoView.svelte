@@ -313,8 +313,9 @@
   }
 
   function onOperation(action) {
-    const run = () => act(() => api.operation(action), `${action === 'continue' ? 'Continued' : action === 'abort' ? 'Aborted' : 'Skipped'} ${operation}`);
-    if (action === 'continue') return run();
+    const done = { continue: `Continued ${operation}`, 'amend-continue': 'Amended the commit and continued the rebase', abort: `Aborted ${operation}`, skip: `Skipped a commit in the ${operation}` };
+    const run = () => act(() => api.operation(action), done[action]);
+    if (action === 'continue' || action === 'amend-continue') return run();
     dialog = {
       type: 'confirm',
       title: action === 'abort' ? `Abort the ${operation}?` : 'Skip this commit?',
@@ -392,7 +393,7 @@
     </div>
 
     {#if operation}
-      <ConflictBanner {operation} {conflicts} {busy} onaction={onOperation} onresolve={(path, side) => act(() => api.resolve(path, side), `Kept ${side === 'ours' ? 'current' : 'incoming'} version of ${path}`)} />
+      <ConflictBanner {operation} {conflicts} {busy} editStop={status?.editStop ?? null} onaction={onOperation} onresolve={(path, side) => act(() => api.resolve(path, side), `Kept ${side === 'ours' ? 'current' : 'incoming'} version of ${path}`)} />
     {/if}
 
     {#if mode === 'history'}

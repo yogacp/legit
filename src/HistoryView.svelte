@@ -6,6 +6,7 @@
   import DiffView from './DiffView.svelte';
   import Icon from './Icon.svelte';
   import Panel from './Panel.svelte';
+  import RebaseEditor from './RebaseEditor.svelte';
   import { errorText } from './lib/api.js';
   import { layoutGraph } from './lib/graph.js';
 
@@ -36,12 +37,26 @@
 
   let menu = $state(null);
   let dialog = $state(null);
+  let rebaseBase = $state(null);
   let busy = $state(false);
   let list = $state();
   let detailsSeq = 0;
   let diffSeq = 0;
 
   const layout = $derived(layoutGraph(commits));
+  // Commits reachable from HEAD within the loaded history; others cannot be the base of an interactive rebase
+  const headAncestors = $derived.by(() => {
+    const parents = new Map(commits.map((c) => [c.hash, c.parents]));
+    const seen = new Set();
+    const stack = headHash ? [headHash] : [];
+    while (stack.length > 0) {
+      const hash = stack.pop();
+      if (seen.has(hash) || !parents.has(hash)) continue;
+      seen.add(hash);
+      stack.push(...parents.get(hash));
+    }
+    return seen;
+  });
   const selected = $derived(commits[cursor]);
   const headHash = $derived(status?.oid ?? null);
   const branch = $derived(status?.branch && status.branch !== '(detached)' ? status.branch : null);
@@ -252,6 +267,12 @@
             action: 'rebase',
             success: `Rebased ${target}`,
           }),
+      },
+      {
+        label: `Rebase children of ${short(commit.hash)} interactively…`,
+        disabled: isHead || !onBranch || !headAncestors.has(commit.hash),
+        reason: !onBranch ? 'Check out a branch first' : isHead ? 'There are no commits after this one' : `Not part of ${target}`,
+        onselect: () => (rebaseBase = commit.hash),
       },
       { separator: true },
       { label: 'Tag…', onselect: () => (dialog = { kind: 'tag', title: `Tag ${short(commit.hash)}`, name: '', message: '' }) },
@@ -608,6 +629,21 @@
 
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} label={menu.label} onclose={() => (menu = null)} />
+{/if}
+
+{#if rebaseBase}
+  <RebaseEditor
+    {repoApi}
+    base={rebaseBase}
+    onclose={() => (rebaseBase = null)}
+    ondone={(text, kind) => {
+      rebaseBase = null;
+      onnotice?.(kind, text);
+      onchanged?.();
+      refresh();
+    }}
+    {onunauthorized}
+  />
 {/if}
 
 {#if dialog}

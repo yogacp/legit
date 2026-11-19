@@ -11,7 +11,7 @@ import { checkRequest } from './security.js';
 import { HttpError, one } from './validate.js';
 import { createWorkspace } from './workspace.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const REPO_ROUTE_KEYS = new Set(Object.keys(createRoutes('.')));
 
 const MIME = {

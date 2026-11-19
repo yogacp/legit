@@ -22,12 +22,12 @@ function firstLines(text, count = 3) {
   return redact(text).trim().split('\n').slice(0, count).join('\n').slice(0, 400);
 }
 
-export function git(cwd, args, { input, ok = [0], max = 20 * 1024 * 1024, timeout = 30_000, raw = false } = {}) {
+export function git(cwd, args, { input, ok = [0], max = 20 * 1024 * 1024, timeout = 30_000, raw = false, env } = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile(
       'git',
       args,
-      { cwd, env: gitEnv(), encoding: 'utf8', maxBuffer: max, timeout, windowsHide: true },
+      { cwd, env: gitEnv(env), encoding: 'utf8', maxBuffer: max, timeout, windowsHide: true },
       (err, stdout, stderr) => {
         if (!err) return resolve({ stdout, stderr, code: 0 });
         if (typeof err.code === 'number' && (raw || ok.includes(err.code))) {

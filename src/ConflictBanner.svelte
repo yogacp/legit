@@ -1,5 +1,7 @@
 <script>
-  let { operation, conflicts, busy, onaction, onresolve } = $props();
+  let { operation, conflicts, busy, onaction, onresolve, editStop = null } = $props();
+
+  const editing = $derived(operation === 'rebase' && editStop && conflicts.length === 0);
 
   const NAMES = { merge: 'Merge', rebase: 'Rebase', 'cherry-pick': 'Cherry-pick', revert: 'Revert' };
   // During a rebase git swaps the meaning: "ours" is the branch being rebased onto
@@ -11,6 +13,19 @@
 </script>
 
 <section class="banner" aria-label="{NAMES[operation]} in progress">
+  {#if editing}
+  <div class="head">
+    <p class="title">
+      <strong>Rebase stopped to edit <code>{editStop.hash.slice(0, 7)}</code>.</strong>
+      Change files and stage them, then amend this commit. To split it, commit the pieces from Working copy, then continue.
+    </p>
+    <div class="actions">
+      <button class="btn small" type="button" disabled={busy} onclick={() => onaction('abort')}>Abort</button>
+      <button class="btn small" type="button" disabled={busy} onclick={() => onaction('continue')}>Continue</button>
+      <button class="btn small primary" type="button" disabled={busy} onclick={() => onaction('amend-continue')}>Amend and continue</button>
+    </div>
+  </div>
+  {:else}
   <div class="head">
     <p class="title">
       <strong>{NAMES[operation]} in progress.</strong>
@@ -39,6 +54,7 @@
       {/each}
     </ul>
   {/if}
+  {/if}
 </section>
 
 <style>
@@ -61,6 +77,9 @@
   }
   .title strong {
     font-weight: 600;
+  }
+  .title code {
+    font-size: 13px;
   }
   .actions,
   .file-actions {
