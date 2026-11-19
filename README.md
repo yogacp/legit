@@ -6,7 +6,7 @@ Svelte 5 frontend, dependency-free Node server. Visual design follows the Cursor
 
 ## Quick start
 
-Clone this repository, then run the setup for your system. It checks git and Node.js 22+ (and offers to install them, asking first), installs dependencies, asks for your workspace folder, builds, runs the doctor and opens lazygit-ui in your browser.
+Clone this repository, then run the setup for your system. It checks git and Node.js 22+ (and offers to install them, asking first), installs dependencies, builds, runs the doctor and opens lazygit-ui in your browser, where you choose your workspace folder.
 
 ```bash
 ./setup.sh          # macOS, Linux
@@ -15,11 +15,13 @@ setup.cmd           # Windows (Command Prompt or double-click)
 
 Next time, just run `npm start`. It prints a link like `http://localhost:4317/?t=<token>` and opens it; the token is the session credential and is removed from the address bar after load. If lazygit-ui is already running on that port, `npm start` prints the same link again (and opens it) instead of failing; the link is kept in `.lazygit-ui/session-<port>.json`, readable only by you and removed when the server stops.
 
-Setup options: `--root <folder>` skips the folder question, `--no-start` stops after the doctor, `--yes` accepts the defaults.
+Setup options: `--root <folder>` sets the workspace folder up front, `--no-start` stops after the doctor, `--yes` accepts the defaults.
 
 ## Workspace and cloning
 
-lazygit-ui shows every git repository inside the workspace folder (`LAZYGIT_UI_ROOT`, default `~/Projects`), two levels deep, so both `app` and `team/app` layouts work. Hidden folders and `node_modules` are skipped.
+lazygit-ui shows every git repository inside the workspace folder, two levels deep, so both `app` and `team/app` layouts work. Hidden folders and `node_modules` are skipped.
+
+The first time, lazygit-ui asks you to choose that folder in the browser: pick one of the common folders it finds (`~/Projects`, `~/Developer`, `~/Documents`, …) or browse to any folder inside your home folder, create a new one if you need to, and press **Use this folder**. Change it later with **Change** next to the folder name on the Repositories screen. The choice is saved as `LAZYGIT_UI_ROOT` in `.env`. When `LAZYGIT_UI_ROOT` comes from the environment (as in Docker) or the folder is passed on the command line (`npm run serve -- ~/work`), it is fixed and marked as such in the UI.
 
 To clone, paste a URL in **Clone a repository** and choose HTTPS or SSH (the switch converts the URL between both forms). The optional folder can be nested, like `team/app`, and always stays inside the workspace.
 
@@ -95,7 +97,7 @@ Set these in `.env` (setup writes `LAZYGIT_UI_ROOT`) or in the environment.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `LAZYGIT_UI_ROOT` | `~/Projects` | Workspace folder; repositories are listed and cloned here |
+| `LAZYGIT_UI_ROOT` | none (chosen in the UI) | Workspace folder; repositories are listed and cloned here. Written by the UI; set in the environment to fix it |
 | `PORT` | `4317` | Listen port |
 | `HOST` | `127.0.0.1` | Listen address |
 | `ALLOWED_HOSTS` | `127.0.0.1:PORT,localhost:PORT` | `Host` header allowlist (DNS-rebinding guard) |
@@ -114,6 +116,7 @@ The server can run git in your repositories, so treat it like a terminal.
 - Binds to loopback by default; Docker publishes to `127.0.0.1` only.
 - Every `/api` call needs the per-start token (constant-time compare), an allowed `Host`, an allowed or absent `Origin`, and `Content-Type: application/json` on writes.
 - Repositories are resolved with `realpath` and must be top-level repositories inside the workspace; `..`, absolute paths and symlinks that leave the workspace are refused.
+- The folder picker is limited to your home folder (checked on real paths, so symlinks cannot lead out), lists folder names only (no files, no hidden folders), and creates folders only with plain names. The workspace cannot be changed while a clone, fetch, pull or push runs, and never when it was fixed by the environment or the command line.
 - Git runs through `execFile`/`spawn` without a shell. Paths, hashes, stash refs and branch names are validated; paths follow `--` and are matched literally (`GIT_LITERAL_PATHSPECS`).
 - Clone, fetch, pull and push accept only the configured protocols (`GIT_ALLOW_PROTOCOL`), so `file://`, `ext::` and `fd::` transports are blocked even when a repository's own config names them; clone URLs starting with `-` or containing credentials are refused; SSH runs with `BatchMode=yes` so it never waits for a prompt. One network job runs at a time, with a time limit; cancelling stops git and its transport helpers.
 - Credentials inside remote URLs (`https://user:token@…`) are masked in every error message, job status and log line.

@@ -82,6 +82,10 @@ export const api = {
   cancelClone: () => post('/api/clone/cancel'),
   job: () => get('/api/job'),
   cancelJob: () => post('/api/job/cancel'),
+  folders: (path) => get('/api/fs/dirs', path ? { path } : undefined),
+  folderSuggestions: () => get('/api/fs/suggestions'),
+  createFolder: (parent, name) => post('/api/fs/mkdir', { parent, name }),
+  setWorkspace: (path) => post('/api/workspace', { path }),
 };
 
 export function repoApi(repo) {
