@@ -1,0 +1,21 @@
+services:
+  lazygit-ui:
+    build: .
+    init: true
+    ports:
+      # Loopback only: the UI can run git commands, so it must not be reachable from the network
+      - "127.0.0.1:${LAZYGIT_UI_PORT:-4317}:4317"
+    environment:
+      PUBLIC_PORT: "${LAZYGIT_UI_PORT:-4317}"
+      ALLOWED_HOSTS: "127.0.0.1:${LAZYGIT_UI_PORT:-4317},localhost:${LAZYGIT_UI_PORT:-4317}"
+      LAZYGIT_UI_TOKEN: "${LAZYGIT_UI_TOKEN:-}"
+    volumes:
+      - "${LAZYGIT_UI_REPO:?Set LAZYGIT_UI_REPO to the absolute path of the git repository}:/repo"
+      - "${HOME}/.gitconfig:/home/node/.gitconfig:ro"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

@@ -1,0 +1,8 @@
+node_modules
+dist
+.git
+.env
+tests
+design-system
+.playwright-mcp
+*.md

@@ -1,0 +1,138 @@
+import http from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { stat, readFile } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import { createRoutes } from './api.js';
+import { checkRequest } from './security.js';
+import { HttpError } from './validate.js';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.json': 'application/json; charset=utf-8',
+};
+
+const SECURITY_HEADERS = {
+  'content-security-policy':
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+  'cross-origin-resource-policy': 'same-origin',
+};
+
+const MAX_BODY_BYTES = 1024 * 1024;
+
+const defaultLog = (entry) =>
+  process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), service: 'lazygit-ui', ...entry })}\n`);
+
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Request body too large');
+    chunks.push(chunk);
+  }
+  if (size === 0) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'Body is not valid JSON');
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new HttpError(400, 'Body must be a JSON object');
+  }
+  return parsed;
+}
+
+export function createApp({ repo, token, hosts, distDir, log = defaultLog }) {
+  const routes = createRoutes(repo);
+  const root = resolve(distDir);
+
+  async function serveStatic(req, pathname) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
+    let relative;
+    try {
+      relative = decodeURIComponent(pathname);
+    } catch {
+      throw new HttpError(400, 'Bad path');
+    }
+    if (relative.includes('\0')) throw new HttpError(400, 'Bad path');
+    const file = resolve(root, `.${relative === '/' ? '/index.html' : relative}`);
+    if (!file.startsWith(root + sep)) throw new HttpError(404, 'Not found');
+    const info = await stat(file).catch(() => null);
+    if (!info?.isFile()) throw new HttpError(404, 'Not found');
+    return {
+      body: await readFile(file),
+      headers: {
+        'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+        'cache-control': pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      },
+    };
+  }
+
+  return http.createServer(async (req, res) => {
+    const requestId = randomUUID();
+    const started = performance.now();
+    let status = 500;
+    let pathname = '-';
+
+    const send = (code, body, headers = {}) => {
+      status = code;
+      res.writeHead(code, { ...SECURITY_HEADERS, 'x-request-id': requestId, ...headers });
+      res.end(req.method === 'HEAD' ? undefined : body);
+    };
+    const sendJson = (code, payload) =>
+      send(code, JSON.stringify(payload), {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+      });
+
+    try {
+      if (!req.url?.startsWith('/') || req.url.startsWith('//')) throw new HttpError(400, 'Bad request target');
+      const url = new URL(req.url, 'http://localhost');
+      pathname = url.pathname;
+
+      const blocked = checkRequest({ method: req.method, headers: req.headers, pathname }, { token, hosts });
+      if (blocked) throw new HttpError(blocked.status, blocked.message);
+
+      if (pathname === '/healthz') {
+        send(200, 'ok', { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      } else if (pathname.startsWith('/api/')) {
+        const handler = routes[`${req.method} ${pathname}`];
+        if (!handler) {
+          const known = Object.keys(routes).some((key) => key.split(' ')[1] === pathname);
+          throw new HttpError(known ? 405 : 404, known ? 'Method not allowed' : 'Not found');
+        }
+        const body = req.method === 'POST' ? await readJson(req) : {};
+        sendJson(200, await handler({ query: url.searchParams, body }));
+      } else {
+        const file = await serveStatic(req, pathname);
+        send(200, file.body, file.headers);
+      }
+    } catch (error) {
+      if (error instanceof HttpError) {
+        sendJson(error.status, { error: error.message, requestId });
+      } else {
+        log({ level: 'error', event: 'unhandled_error', request_id: requestId, message: String(error?.message ?? error) });
+        sendJson(500, { error: 'Internal error', requestId });
+      }
+    } finally {
+      log({
+        level: status >= 500 ? 'error' : 'info',
+        event: 'request',
+        request_id: requestId,
+        method: req.method,
+        path: pathname,
+        status,
+        duration_ms: Math.round(performance.now() - started),
+      });
+    }
+  });
+}
