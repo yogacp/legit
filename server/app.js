@@ -1,10 +1,17 @@
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { stat, readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { extname, resolve, sep } from 'node:path';
 import { createRoutes } from './api.js';
+import { createCloner, DEFAULT_PROTOCOLS } from './clone.js';
+import { repoChecks, systemChecks } from './doctor.js';
 import { checkRequest } from './security.js';
-import { HttpError } from './validate.js';
+import { HttpError, one } from './validate.js';
+import { createWorkspace } from './workspace.js';
+
+const VERSION = '0.2.0';
+const REPO_ROUTE_KEYS = new Set(Object.keys(createRoutes('.')));
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -51,8 +58,47 @@ async function readJson(req) {
   return parsed;
 }
 
-export function createApp({ repo, token, hosts, distDir, log = defaultLog }) {
-  const routes = createRoutes(repo);
+export function createApp({
+  root: workspaceRoot,
+  token,
+  hosts,
+  distDir,
+  log = defaultLog,
+  cloneProtocols = DEFAULT_PROTOCOLS,
+  cloneTimeoutMs,
+}) {
+  const workspace = createWorkspace(workspaceRoot);
+  const cloner = createCloner({ workspace, protocols: cloneProtocols, timeoutMs: cloneTimeoutMs, log });
+  const repoRoutes = new Map();
+  const home = homedir();
+  const displayRoot = workspace.root.startsWith(home + sep) ? `~${workspace.root.slice(home.length)}` : workspace.root;
+
+  const globalRoutes = {
+    'GET /api/meta': async () => ({ version: VERSION, root: displayRoot, protocols: cloneProtocols }),
+    'GET /api/repos': async () => ({ repos: await workspace.list() }),
+    'GET /api/doctor': async ({ query }) => {
+      const system = await systemChecks({ root: workspace.root });
+      if (!query.has('repo')) return { system, repo: null };
+      const repo = await workspace.resolveRepo(one(query, 'repo'));
+      return { system, repo: await repoChecks(repo, { deep: query.get('deep') === '1' }) };
+    },
+    'GET /api/clone': async () => cloner.status(),
+    'POST /api/clone': async ({ body }) => cloner.start(body),
+    'POST /api/clone/cancel': async () => cloner.cancel(),
+  };
+
+  async function findHandler(method, pathname, query) {
+    const key = `${method} ${pathname}`;
+    if (Object.hasOwn(globalRoutes, key)) return globalRoutes[key];
+    if (REPO_ROUTE_KEYS.has(key)) {
+      const repo = await workspace.resolveRepo(one(query, 'repo'));
+      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo));
+      return repoRoutes.get(repo)[key];
+    }
+    const known = [...Object.keys(globalRoutes), ...REPO_ROUTE_KEYS].some((k) => k.split(' ')[1] === pathname);
+    throw new HttpError(known ? 405 : 404, known ? 'Method not allowed' : 'Not found');
+  }
+
   const root = resolve(distDir);
 
   async function serveStatic(req, pathname) {
@@ -77,7 +123,7 @@ export function createApp({ repo, token, hosts, distDir, log = defaultLog }) {
     };
   }
 
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     const requestId = randomUUID();
     const started = performance.now();
     let status = 500;
@@ -105,11 +151,7 @@ export function createApp({ repo, token, hosts, distDir, log = defaultLog }) {
       if (pathname === '/healthz') {
         send(200, 'ok', { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
       } else if (pathname.startsWith('/api/')) {
-        const handler = routes[`${req.method} ${pathname}`];
-        if (!handler) {
-          const known = Object.keys(routes).some((key) => key.split(' ')[1] === pathname);
-          throw new HttpError(known ? 405 : 404, known ? 'Method not allowed' : 'Not found');
-        }
+        const handler = await findHandler(req.method, pathname, url.searchParams);
         const body = req.method === 'POST' ? await readJson(req) : {};
         sendJson(200, await handler({ query: url.searchParams, body }));
       } else {
@@ -135,4 +177,8 @@ export function createApp({ repo, token, hosts, distDir, log = defaultLog }) {
       });
     }
   });
+
+  server.on('close', () => cloner.shutdown());
+  server.stopClones = () => cloner.shutdown();
+  return server;
 }

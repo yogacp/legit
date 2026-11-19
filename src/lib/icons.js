@@ -2,30 +2,42 @@ import arrowClockwise from '@phosphor-icons/core/regular/arrow-clockwise.svg?raw
 import arrowDown from '@phosphor-icons/core/regular/arrow-down.svg?raw';
 import arrowUndoLeft from '@phosphor-icons/core/regular/arrow-u-up-left.svg?raw';
 import arrowUp from '@phosphor-icons/core/regular/arrow-up.svg?raw';
+import caretLeft from '@phosphor-icons/core/regular/caret-left.svg?raw';
 import check from '@phosphor-icons/core/regular/check.svg?raw';
+import checkCircle from '@phosphor-icons/core/regular/check-circle.svg?raw';
 import desktop from '@phosphor-icons/core/regular/desktop.svg?raw';
+import folderSimple from '@phosphor-icons/core/regular/folder-simple.svg?raw';
 import gitBranch from '@phosphor-icons/core/regular/git-branch.svg?raw';
 import listPlus from '@phosphor-icons/core/regular/list-plus.svg?raw';
 import minus from '@phosphor-icons/core/regular/minus.svg?raw';
 import moon from '@phosphor-icons/core/regular/moon.svg?raw';
 import plus from '@phosphor-icons/core/regular/plus.svg?raw';
 import question from '@phosphor-icons/core/regular/question.svg?raw';
+import stethoscope from '@phosphor-icons/core/regular/stethoscope.svg?raw';
 import sun from '@phosphor-icons/core/regular/sun.svg?raw';
 import trash from '@phosphor-icons/core/regular/trash.svg?raw';
+import warning from '@phosphor-icons/core/regular/warning.svg?raw';
+import xCircle from '@phosphor-icons/core/regular/x-circle.svg?raw';
 
 export const icons = {
   'arrow-clockwise': arrowClockwise,
   'arrow-down': arrowDown,
   'arrow-undo': arrowUndoLeft,
   'arrow-up': arrowUp,
+  'caret-left': caretLeft,
   check,
+  'check-circle': checkCircle,
   desktop,
+  folder: folderSimple,
   'git-branch': gitBranch,
   'list-plus': listPlus,
   minus,
   moon,
   plus,
   question,
+  stethoscope,
   sun,
   trash,
+  warning,
+  'x-circle': xCircle,
 };

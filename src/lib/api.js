@@ -27,8 +27,9 @@ export function initToken() {
   return Boolean(token);
 }
 
-async function request(method, path, body) {
-  const response = await fetch(path, {
+async function request(method, path, params, body) {
+  const query = params ? `?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null))}` : '';
+  const response = await fetch(`${path}${query}`, {
     method,
     headers: {
       [TOKEN_HEADER]: token ?? '',
@@ -48,28 +49,39 @@ async function request(method, path, body) {
   return payload;
 }
 
-const get = (path, params) => request('GET', params ? `${path}?${new URLSearchParams(params)}` : path);
-const post = (path, body = {}) => request('POST', path, body);
+const get = (path, params) => request('GET', path, params);
+const post = (path, body = {}, params) => request('POST', path, params, body);
 
 export const api = {
   meta: () => get('/api/meta'),
-  status: () => get('/api/status'),
-  branches: () => get('/api/branches'),
-  log: () => get('/api/log'),
-  stashes: () => get('/api/stashes'),
-  diff: (path, area) => get('/api/diff', { path, area }),
-  commitDiff: (hash) => get('/api/commit', { hash }),
-  stashDiff: (ref) => get('/api/stash', { ref }),
-  stage: (paths) => post('/api/stage', { paths }),
-  unstage: (paths) => post('/api/unstage', { paths }),
-  discard: (paths, untracked) => post('/api/discard', { paths, untracked, confirm: true }),
-  commit: (message) => post('/api/commit', { message }),
-  checkout: (branch) => post('/api/checkout', { branch }),
-  createBranch: (name) => post('/api/branch', { name }),
-  stashPush: (message) => post('/api/stash/push', { message }),
-  stashPop: (ref) => post('/api/stash/pop', { ref }),
-  stashDrop: (ref) => post('/api/stash/drop', { ref, confirm: true }),
+  repos: () => get('/api/repos'),
+  doctor: (repo, deep = false) => get('/api/doctor', repo ? { repo, ...(deep ? { deep: '1' } : {}) } : undefined),
+  cloneStatus: () => get('/api/clone'),
+  clone: (url, folder) => post('/api/clone', { url, folder }),
+  cancelClone: () => post('/api/clone/cancel'),
 };
+
+export function repoApi(repo) {
+  const r = { repo };
+  return {
+    status: () => get('/api/status', r),
+    branches: () => get('/api/branches', r),
+    log: () => get('/api/log', r),
+    stashes: () => get('/api/stashes', r),
+    diff: (path, area) => get('/api/diff', { ...r, path, area }),
+    commitDiff: (hash) => get('/api/commit', { ...r, hash }),
+    stashDiff: (ref) => get('/api/stash', { ...r, ref }),
+    stage: (paths) => post('/api/stage', { paths }, r),
+    unstage: (paths) => post('/api/unstage', { paths }, r),
+    discard: (paths, untracked) => post('/api/discard', { paths, untracked, confirm: true }, r),
+    commit: (message) => post('/api/commit', { message }, r),
+    checkout: (branch) => post('/api/checkout', { branch }, r),
+    createBranch: (name) => post('/api/branch', { name }, r),
+    stashPush: (message) => post('/api/stash/push', { message }, r),
+    stashPop: (ref) => post('/api/stash/pop', { ref }, r),
+    stashDrop: (ref) => post('/api/stash/drop', { ref, confirm: true }, r),
+  };
+}
 
 export function errorText(error) {
   const ref = error?.requestId ? ` (ref ${error.requestId.slice(0, 8)})` : '';

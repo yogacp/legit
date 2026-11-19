@@ -1,5 +1,5 @@
 <script>
-  let { title, onclose, children } = $props();
+  let { title, onclose, wide = false, children } = $props();
 
   let element;
 
@@ -11,7 +11,7 @@
   });
 </script>
 
-<dialog bind:this={element} {onclose} aria-labelledby="dialog-title">
+<dialog bind:this={element} class:wide {onclose} aria-labelledby="dialog-title">
   <h2 id="dialog-title">{title}</h2>
   {@render children()}
 </dialog>
@@ -19,11 +19,16 @@
 <style>
   dialog {
     width: min(480px, calc(100vw - 32px));
+    max-height: calc(100dvh - 48px);
+    overflow: auto;
     padding: 24px;
     border: 1px solid var(--hairline-strong);
     border-radius: var(--r-lg);
     background: var(--card);
     color: var(--body);
+  }
+  dialog.wide {
+    width: min(680px, calc(100vw - 32px));
   }
   dialog::backdrop {
     background: rgb(20 19 15 / 0.55);
