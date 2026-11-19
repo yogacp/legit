@@ -1,16 +1,17 @@
 <script>
   import { onDestroy, onMount, tick } from 'svelte';
   import Icon from './Icon.svelte';
-  import Panel from './Panel.svelte';
+  import RepoTree from './RepoTree.svelte';
   import { api, errorText } from './lib/api.js';
   import { folderFromUrl, protocolOf, toHttps, toSsh } from './lib/remote.js';
 
-  let { root, protocols = ['https', 'ssh'], onopen, onunauthorized } = $props();
+  let { root, rootKey = null, protocols = ['https', 'ssh'], onopen, onunauthorized } = $props();
 
   const EXAMPLES = { https: 'https://git.example.com/team/app.git', ssh: 'git@git.example.com:team/app.git' };
 
   let repos = $state([]);
-  let cursor = $state(0);
+  let selected = $state(null);
+  let tree = $state();
   let loaded = $state(false);
   let listError = $state('');
 
@@ -28,13 +29,11 @@
   const method = $derived(detected === 'ssh' ? 'ssh' : detected === 'https' || detected === 'http' ? 'https' : preferred);
   const suggested = $derived(folderFromUrl(url));
   const running = $derived(job.status === 'running');
-  const items = $derived(repos.map((name) => ({ key: name, name })));
 
   export async function refresh() {
     try {
       repos = (await api.repos()).repos;
       listError = '';
-      cursor = Math.min(cursor, Math.max(repos.length - 1, 0));
     } catch (error) {
       if (error.status === 401) onunauthorized?.();
       else listError = errorText(error);
@@ -60,8 +59,7 @@
       pollTimer = setTimeout(poll, 600);
     } else if (job.status === 'done') {
       await refresh();
-      const index = repos.indexOf(job.folder);
-      if (index >= 0) cursor = index;
+      if (repos.includes(job.folder)) tree?.reveal(job.folder);
     }
   }
 
@@ -145,28 +143,17 @@
 
 <div class="workspace" id="main">
   <div class="list">
-    <Panel
-      id="repos"
-      title="Repositories"
-      {items}
-      {cursor}
-      empty={!loaded ? 'Loading…' : listError || `No repositories in ${root} yet. Clone one to start.`}
-      onmove={(i) => (cursor = i)}
-      onactivate={(item) => onopen(item.name)}
-      onfocus={() => {}}
-      keys={{ Enter: (item) => item && onopen(item.name), ' ': (item) => item && onopen(item.name) }}
-    >
-      {#snippet actions()}
-        <button class="icon-btn" type="button" onclick={refresh} aria-label="Refresh repository list" title="Refresh (r)">
-          <Icon name="arrow-clockwise" />
-        </button>
-      {/snippet}
-      {#snippet row(item)}
-        <span class="repo-icon" aria-hidden="true"><Icon name="folder" size={16} /></span>
-        <code class="repo-name">{item.name === '.' ? `${root} (workspace root)` : item.name}</code>
-        <button class="open-link" type="button" tabindex="-1" onclick={() => onopen(item.name)}>Open</button>
-      {/snippet}
-    </Panel>
+    <RepoTree
+      bind:this={tree}
+      bind:selected
+      {root}
+      {rootKey}
+      {repos}
+      {loaded}
+      error={listError}
+      {onopen}
+      onrefresh={refresh}
+    />
   </div>
 
   <section class="clone" aria-labelledby="clone-title">
@@ -290,33 +277,6 @@
   .list {
     display: grid;
     min-height: 0;
-  }
-  .repo-icon {
-    display: inline-flex;
-    color: var(--muted);
-  }
-  .repo-name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--ink);
-    font-size: 13px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .open-link {
-    padding: 2px 8px;
-    border: 1px solid transparent;
-    border-radius: var(--r-xs);
-    background: transparent;
-    color: var(--body);
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .open-link:hover {
-    border-color: var(--hairline-strong);
-    color: var(--ink);
   }
 
   .clone {
@@ -472,8 +432,5 @@
     .seg {
       min-height: 44px;
     }
-    .open-link {
-      display: none;
     }
-  }
 </style>

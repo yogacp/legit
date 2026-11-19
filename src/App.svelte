@@ -10,6 +10,7 @@
   import { cycleTheme, theme } from './lib/theme.svelte.js';
 
   const THEME_ICON = { system: 'desktop', light: 'sun', dark: 'moon' };
+  const COPYRIGHT = `Copyright © ${new Date().getFullYear()} Legit contributors All rights reserved.`;
   const KEYS = [
     ['Anywhere', [['?', 'Show this list'], ['t', 'Switch theme'], ['r', 'Refresh']]],
     ['Repositories', [['j / k, ↑ / ↓', 'Move in the list'], ['Enter / Space', 'Open the repository'], ['c', 'Go to the clone form']]],
@@ -121,6 +122,7 @@
       starts. Open that full link, which ends in <code>/?t=…</code>.
     </p>
   </main>
+  <footer class="copyright fixed">{COPYRIGHT}</footer>
 {:else}
   <div class="app">
     <a class="skip" href="#main" onclick={skipToContent}>Skip to content</a>
@@ -210,12 +212,14 @@
         <Workspace
           bind:this={workspace}
           root={meta.root}
+          rootKey={meta.rootPath}
           protocols={meta.protocols}
           onopen={navigate}
           onunauthorized={() => (unauthorized = true)}
         />
       {/if}
     {/if}
+    <footer class="copyright">{COPYRIGHT}</footer>
   </div>
 {/if}
 
@@ -250,9 +254,24 @@
 <style>
   .app {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-columns: minmax(0, 1fr);
     height: 100dvh;
+  }
+  .copyright {
+    padding: 6px 16px 8px;
+    border-top: 1px solid var(--hairline);
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: left;
+  }
+  .copyright.fixed {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--canvas);
   }
   .skip {
     position: absolute;
