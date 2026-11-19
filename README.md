@@ -38,6 +38,17 @@ Right-click a commit, press `.` or `Shift F10`, or use **Actions** for: Checkout
 
 When a merge, rebase, cherry-pick or revert stops on conflicts, a banner lists the conflicted files with **Keep current / Keep incoming** (named for upstream and your commit during a rebase), and **Continue**, **Skip** and **Abort** (abort and skip ask first).
 
+### Interactive rebase
+
+**Rebase children of `<sha>` interactively…** in the actions menu opens an editor with every commit after that one on the current branch, oldest first:
+
+- Choose **Pick, Reword, Edit, Squash, Fixup** or **Drop** per commit, and change the order by dragging a row, with its arrow buttons, or with `Alt ↑` / `Alt ↓`.
+- Reword shows a message box; a squash chain shows one box for the combined message, prefilled like git does (fixup messages are left out).
+- **Edit** stops the rebase at that commit. Change and stage files, then **Amend and continue**; or commit extra pieces from Working copy to split it, then **Continue**.
+- Conflicts on the way use the same banner, and planned messages still apply after you continue.
+- It needs a clean working copy, and refuses ranges that contain merge commits. Commits that are already on a remote are marked, with a reminder that the result needs **Force push (with lease)**. Escape or Cancel ask before discarding a changed plan.
+- Commit message lines that start with `#` are removed, as git does by default.
+
 ## Fetch, pull and push
 
 The buttons above every repository run in the background with progress and **Cancel**, one job at a time.
@@ -108,18 +119,19 @@ The server can run git in your repositories, so treat it like a terminal.
 - Credentials inside remote URLs (`https://user:token@…`) are masked in every error message, job status and log line.
 - Commit hashes, branch, tag and remote names are checked with `git rev-parse` and `git check-ref-format`; refspecs are built on the server. Hunk actions carry a hunk id and are refused if the file changed since it was shown.
 - Destructive actions (`discard`, discard hunk, `stash drop`, reset, abort and skip) require `confirm: true` server-side as well as a dialog in the UI; a hard reset and a force push also need the branch name. Force push uses `--force-with-lease` and is refused for `main` and `master`.
-- Hooks in the repository (`pre-commit`, `pre-push`, `post-checkout`, …) run as they would in a terminal.
+- Interactive rebase builds the todo on the server from the commits in the range: only `pick`, `reword`, `edit`, `squash`, `fixup` and `drop`, each commit exactly once, so `exec` and the other sequencer commands cannot be injected. Git's editors point at `scripts/rebase-editor.js`, which reads the plan from a file in the repository's git dir (removed when the rebase ends); messages never appear on a command line.
+- Hooks in the repository (`pre-commit`, `pre-push`, `post-checkout`, `pre-rebase`, …) run as they would in a terminal.
 - Responses carry a strict CSP, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; API responses are `no-store`.
 - No rate limiter: the only client is the token holder on loopback. Not for exposure beyond localhost.
 
 ## Not in this version
 
-Interactive rebase (reorder, squash, reword), line-level staging, deleting tags or remote branches, and submodules. Use lazygit or git in a terminal for those.
+Rebasing merge commits (`--rebase-merges`), line-level staging, deleting tags or remote branches, and submodules. Use lazygit or git in a terminal for those.
 
 ## Develop
 
 ```bash
-npm test          # vitest: parsers, graph layout, validation, security negatives, workspace, clone, doctor, history, commit actions, hunks, sync
+npm test          # vitest: parsers, graph layout, validation, security negatives, workspace, clone, doctor, history, commit actions, hunks, sync, interactive rebase
 npm run build     # vite build to dist/
 npm run serve     # start without rebuilding or opening a browser
 ```

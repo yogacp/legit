@@ -113,12 +113,14 @@ export function repoApi(repo) {
     downloadArchive: (hash) => download('/api/commit/archive', { ...r, hash }),
 
     commitAction: (action, body) => post(`/api/commit/${action}`, body, r),
-    operation: (action) => post('/api/operation', { action, confirm: action !== 'continue' }, r),
+    operation: (action) => post('/api/operation', { action, confirm: action === 'abort' || action === 'skip' }, r),
     resolve: (path, side) => post('/api/resolve', { path, side }, r),
     hunk: (body) => post('/api/hunk', body, r),
     reverse: (body) => post('/api/commit/reverse', body, r),
     checkoutRemote: (name) => post('/api/remote-branch/checkout', { name }, r),
     sync: (body) => post('/api/sync', body, r),
+    rebasePlan: (base) => get('/api/rebase/plan', { ...r, base }),
+    rebase: (base, steps) => post('/api/rebase', { base, steps, confirm: true }, r),
   };
 }
 
