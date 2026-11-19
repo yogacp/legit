@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { accessSync, constants, existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { git } from './git.js';
+import { detectOperations, lockExists } from './operation.js';
 
 export const MIN_NODE = 22;
 export const MIN_GIT = [2, 32];
@@ -130,13 +131,8 @@ export async function repoChecks(repo, { deep = false } = {}) {
   }
   results.push(check('repo', 'Repository', 'ok', top.stdout.trim()));
 
-  const exists = async (name) => {
-    const out = (await git(repo, ['rev-parse', '--git-path', name], { raw: true })).stdout.trim();
-    return out !== '' && existsSync(resolve(repo, out));
-  };
-
   results.push(
-    (await exists('index.lock'))
+    (await lockExists(repo))
       ? check(
           'index-lock',
           'Index lock',
@@ -147,16 +143,7 @@ export async function repoChecks(repo, { deep = false } = {}) {
       : check('index-lock', 'Index lock', 'ok', 'No stale lock'),
   );
 
-  const operations = [
-    ['MERGE_HEAD', 'A merge', 'git merge --continue or git merge --abort'],
-    ['rebase-merge', 'A rebase', 'git rebase --continue or git rebase --abort'],
-    ['rebase-apply', 'A rebase or am', 'git rebase --continue / --abort (or git am --abort)'],
-    ['CHERRY_PICK_HEAD', 'A cherry-pick', 'git cherry-pick --continue or --abort'],
-    ['REVERT_HEAD', 'A revert', 'git revert --continue or --abort'],
-    ['BISECT_LOG', 'A bisect', 'git bisect reset'],
-  ];
-  const pending = [];
-  for (const [file, label, fix] of operations) if (await exists(file)) pending.push({ label, fix });
+  const pending = await detectOperations(repo);
   results.push(
     pending.length > 0
       ? check('operation', 'Operation in progress', 'warn', `${pending.map((p) => p.label).join(', ')} is in progress.`, pending.map((p) => p.fix).join('; '))

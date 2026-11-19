@@ -5,6 +5,10 @@ export class HttpError extends Error {
   }
 }
 
+export function requireConfirm(body) {
+  if (body.confirm !== true) throw new HttpError(400, 'This action requires confirm: true');
+}
+
 export function one(query, name) {
   const values = query.getAll(name);
   if (values.length !== 1) throw new HttpError(400, `Query parameter "${name}" must appear exactly once`);

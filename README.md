@@ -1,6 +1,6 @@
 # lazygit-ui
 
-A local browser interface for git, in the spirit of [lazygit](https://github.com/jesseduffield/lazygit): pick a repository from your workspace folder or clone a new one, then work in Files, Branches, Commits and Stash panels with a diff viewer and lazygit-style keys. It does not need the lazygit CLI; it runs `git` directly.
+A local browser interface for git, in the spirit of [lazygit](https://github.com/jesseduffield/lazygit): pick a repository from your workspace folder or clone a new one, then work in Files, Branches, Commits and Stash panels with a diff viewer and lazygit-style keys, browse the history as a commit graph, and fetch, pull and push. It does not need the lazygit CLI; it runs `git` directly.
 
 Svelte 5 frontend, dependency-free Node server. Visual design follows the Cursor `DESIGN.md` (warm cream canvas, hairlines, one orange action) with a warm dark variant.
 
@@ -26,6 +26,26 @@ To clone, paste a URL in **Clone a repository** and choose HTTPS or SSH (the swi
 - **HTTPS** uses the git credential manager already set up on your computer (macOS Keychain, Git Credential Manager on Windows). If a private clone fails with an authentication error, run any git command against that server once in a terminal so the credential manager saves your login.
 - **SSH** uses your SSH key or ssh-agent. The server must accept SSH connections: `gitlab.example.com` sits behind Cloudflare and port 22 is closed, so use HTTPS for it.
 - URLs with a username or token inside (`https://user:token@…`) are refused, so tokens never land in `.git/config` or logs.
+
+## Working copy and history
+
+Each repository has two views (switch with `w` and `h`):
+
+- **Working copy**: stage, unstage and discard whole files, or single hunks with the buttons on each hunk of the diff. Discarding always asks first.
+- **History**: every branch as a commit graph (or only the current branch), with local branches, remote branches and tags in the sidebar and a **Jump to** list. Select a commit to see its details, the files it changed and each file's diff. **Reverse hunk** and **Reverse file** undo part of an old commit in your working copy, without committing.
+
+Right-click a commit, press `.` or `Shift F10`, or use **Actions** for: Checkout (detached HEAD), Merge into the current branch, Rebase the current branch onto it, Tag (annotated when you add a message), Branch, Archive (zip), Reset the current branch (soft, mixed, or hard, which asks you to type the branch name), Reverse commit (`git revert`), Create patch, Cherry pick and Copy SHA-1. Remote branches can be checked out as local tracking branches from the sidebar.
+
+When a merge, rebase, cherry-pick or revert stops on conflicts, a banner lists the conflicted files with **Keep current / Keep incoming** (named for upstream and your commit during a rebase), and **Continue**, **Skip** and **Abort** (abort and skip ask first).
+
+## Fetch, pull and push
+
+The buttons above every repository run in the background with progress and **Cancel**, one job at a time.
+
+- **Fetch** runs `git fetch --all --prune`.
+- **Pull** only fast-forwards. When the branches have diverged, choose **Pull with merge** or **Pull with rebase**.
+- **Push** pushes the current branch to its upstream, or to `origin` with `--set-upstream` the first time. The menu next to it adds **Push with all tags** and **Force push (with lease)**, which uses `--force-with-lease`, needs you to type the branch name, and is never available for `main` or `master`.
+- Private remotes over HTTPS use your credential manager, exactly as in a terminal. Inside Docker there is none, so use SSH there.
 
 ## Doctor
 
@@ -69,12 +89,12 @@ Set these in `.env` (setup writes `LAZYGIT_UI_ROOT`) or in the environment.
 | `HOST` | `127.0.0.1` | Listen address |
 | `ALLOWED_HOSTS` | `127.0.0.1:PORT,localhost:PORT` | `Host` header allowlist (DNS-rebinding guard) |
 | `LAZYGIT_UI_TOKEN` | random per start | Fixed token, at least 16 characters |
-| `LAZYGIT_UI_CLONE_PROTOCOLS` | `https,ssh` | Allowed clone protocols; `http` can be added for a server without TLS (credentials then travel unencrypted) |
-| `LAZYGIT_UI_CLONE_TIMEOUT_MIN` | `30` | Clone time limit in minutes |
+| `LAZYGIT_UI_CLONE_PROTOCOLS` | `https,ssh` | Protocols allowed for clone, fetch, pull and push; `http` can be added for a server without TLS (credentials then travel unencrypted) |
+| `LAZYGIT_UI_CLONE_TIMEOUT_MIN` | `30` | Time limit in minutes for clone, fetch, pull and push |
 
 ## Keys
 
-Anywhere: `?` help, `t` theme, `r` refresh. Repositories: `j`/`k` move, `Enter` open, `c` clone form. Inside a repository: `1`–`4` focus a panel, `space` stage/unstage or check out, `a` stage all, `d` discard or drop (asks first), `n` new branch or stash, `g` pop stash, `c` write a message, `Ctrl/⌘ Enter` commit.
+Anywhere: `?` help, `t` theme, `r` refresh. Repositories: `j`/`k` move, `Enter` open, `c` clone form. Inside a repository: `w`/`h` working copy or history, `1`–`4` focus a panel, `space` stage/unstage or check out, `a` stage all, `d` discard or drop (asks first), `n` new branch or stash, `g` pop stash, `c` write a message, `Ctrl/⌘ Enter` commit. History: `j`/`k` move, `.` or `Shift F10` actions, `Enter` changed files.
 
 ## Security model
 
@@ -84,19 +104,22 @@ The server can run git in your repositories, so treat it like a terminal.
 - Every `/api` call needs the per-start token (constant-time compare), an allowed `Host`, an allowed or absent `Origin`, and `Content-Type: application/json` on writes.
 - Repositories are resolved with `realpath` and must be top-level repositories inside the workspace; `..`, absolute paths and symlinks that leave the workspace are refused.
 - Git runs through `execFile`/`spawn` without a shell. Paths, hashes, stash refs and branch names are validated; paths follow `--` and are matched literally (`GIT_LITERAL_PATHSPECS`).
-- Clones accept only the configured protocols (`GIT_ALLOW_PROTOCOL`), so `file://`, `ext::` and `fd::` transports are blocked; URLs starting with `-` or containing credentials are refused; SSH runs with `BatchMode=yes` so it never waits for a prompt. One clone runs at a time, with a time limit; cancelling stops git and its transport helpers.
-- Destructive actions (`discard`, `stash drop`) require `confirm: true` server-side as well as a dialog in the UI.
+- Clone, fetch, pull and push accept only the configured protocols (`GIT_ALLOW_PROTOCOL`), so `file://`, `ext::` and `fd::` transports are blocked even when a repository's own config names them; clone URLs starting with `-` or containing credentials are refused; SSH runs with `BatchMode=yes` so it never waits for a prompt. One network job runs at a time, with a time limit; cancelling stops git and its transport helpers.
+- Credentials inside remote URLs (`https://user:token@…`) are masked in every error message, job status and log line.
+- Commit hashes, branch, tag and remote names are checked with `git rev-parse` and `git check-ref-format`; refspecs are built on the server. Hunk actions carry a hunk id and are refused if the file changed since it was shown.
+- Destructive actions (`discard`, discard hunk, `stash drop`, reset, abort and skip) require `confirm: true` server-side as well as a dialog in the UI; a hard reset and a force push also need the branch name. Force push uses `--force-with-lease` and is refused for `main` and `master`.
+- Hooks in the repository (`pre-commit`, `pre-push`, `post-checkout`, …) run as they would in a terminal.
 - Responses carry a strict CSP, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; API responses are `no-store`.
 - No rate limiter: the only client is the token holder on loopback. Not for exposure beyond localhost.
 
 ## Not in this version
 
-Push, pull and fetch, rebase, cherry-pick, hunk-level staging, remote branches. Use lazygit or git in a terminal for those.
+Interactive rebase (reorder, squash, reword), line-level staging, deleting tags or remote branches, and submodules. Use lazygit or git in a terminal for those.
 
 ## Develop
 
 ```bash
-npm test          # vitest: parsers, validation, security negatives, workspace, clone, doctor, git integration
+npm test          # vitest: parsers, graph layout, validation, security negatives, workspace, clone, doctor, history, commit actions, hunks, sync
 npm run build     # vite build to dist/
 npm run serve     # start without rebuilding or opening a browser
 ```

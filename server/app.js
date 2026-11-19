@@ -6,11 +6,12 @@ import { extname, resolve, sep } from 'node:path';
 import { createRoutes } from './api.js';
 import { createCloner, DEFAULT_PROTOCOLS } from './clone.js';
 import { repoChecks, systemChecks } from './doctor.js';
+import { createJobRunner } from './jobs.js';
 import { checkRequest } from './security.js';
 import { HttpError, one } from './validate.js';
 import { createWorkspace } from './workspace.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const REPO_ROUTE_KEYS = new Set(Object.keys(createRoutes('.')));
 
 const MIME = {
@@ -68,7 +69,8 @@ export function createApp({
   cloneTimeoutMs,
 }) {
   const workspace = createWorkspace(workspaceRoot);
-  const cloner = createCloner({ workspace, protocols: cloneProtocols, timeoutMs: cloneTimeoutMs, log });
+  const runner = createJobRunner({ timeoutMs: cloneTimeoutMs, log });
+  const cloner = createCloner({ workspace, protocols: cloneProtocols, runner });
   const repoRoutes = new Map();
   const home = homedir();
   const displayRoot = workspace.root.startsWith(home + sep) ? `~${workspace.root.slice(home.length)}` : workspace.root;
@@ -82,9 +84,11 @@ export function createApp({
       const repo = await workspace.resolveRepo(one(query, 'repo'));
       return { system, repo: await repoChecks(repo, { deep: query.get('deep') === '1' }) };
     },
-    'GET /api/clone': async () => cloner.status(),
+    'GET /api/job': async () => runner.status(),
+    'POST /api/job/cancel': async () => runner.cancel(),
+    'GET /api/clone': async () => runner.status(),
     'POST /api/clone': async ({ body }) => cloner.start(body),
-    'POST /api/clone/cancel': async () => cloner.cancel(),
+    'POST /api/clone/cancel': async () => runner.cancel(),
   };
 
   async function findHandler(method, pathname, query) {
@@ -92,7 +96,7 @@ export function createApp({
     if (Object.hasOwn(globalRoutes, key)) return globalRoutes[key];
     if (REPO_ROUTE_KEYS.has(key)) {
       const repo = await workspace.resolveRepo(one(query, 'repo'));
-      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo));
+      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols }));
       return repoRoutes.get(repo)[key];
     }
     const known = [...Object.keys(globalRoutes), ...REPO_ROUTE_KEYS].some((k) => k.split(' ')[1] === pathname);
@@ -129,6 +133,27 @@ export function createApp({
     let status = 500;
     let pathname = '-';
 
+    const sendDownload = async ({ filename, type, body: content, stream }) => {
+      const headers = {
+        'content-type': type,
+        'content-disposition': `attachment; filename="${filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`,
+        'cache-control': 'no-store',
+      };
+      if (!stream) return send(200, content, headers);
+      status = 200;
+      res.writeHead(200, { ...SECURITY_HEADERS, 'x-request-id': requestId, ...headers });
+      const child = stream();
+      res.on('close', () => child.exitCode === null && child.kill('SIGTERM'));
+      child.stdout.pipe(res);
+      await new Promise((done) => {
+        child.on('error', () => (res.destroy(), done()));
+        child.on('close', (code) => {
+          if (code !== 0) res.destroy();
+          done();
+        });
+      });
+    };
+
     const send = (code, body, headers = {}) => {
       status = code;
       res.writeHead(code, { ...SECURITY_HEADERS, 'x-request-id': requestId, ...headers });
@@ -153,7 +178,9 @@ export function createApp({
       } else if (pathname.startsWith('/api/')) {
         const handler = await findHandler(req.method, pathname, url.searchParams);
         const body = req.method === 'POST' ? await readJson(req) : {};
-        sendJson(200, await handler({ query: url.searchParams, body }));
+        const result = await handler({ query: url.searchParams, body });
+        if (result?.download) await sendDownload(result.download);
+        else sendJson(200, result);
       } else {
         const file = await serveStatic(req, pathname);
         send(200, file.body, file.headers);
@@ -178,7 +205,7 @@ export function createApp({
     }
   });
 
-  server.on('close', () => cloner.shutdown());
-  server.stopClones = () => cloner.shutdown();
+  server.on('close', () => runner.shutdown());
+  server.stopClones = () => runner.shutdown();
   return server;
 }
