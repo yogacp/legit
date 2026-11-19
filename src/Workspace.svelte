@@ -123,7 +123,7 @@
   async function resumeRunningClone() {
     try {
       const current = await api.cloneStatus();
-      if (current.status === 'running') {
+      if (current.status === 'running' && current.kind === 'clone') {
         job = current;
         poll();
       }

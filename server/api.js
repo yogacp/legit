@@ -1,16 +1,15 @@
+import { actionRoutes } from './actions.js';
 import { git } from './git.js';
+import { historyRoutes } from './history.js';
+import { detectOperations } from './operation.js';
 import { parseBranches, parseLog, parseStash, parseStatus } from './parse.js';
-import { HttpError, one, safeBranchName, safeHash, safePath, safeStash } from './validate.js';
+import { cap, withHunks, workingDiffArgs } from './patch.js';
+import { syncRoutes } from './sync.js';
+import { HttpError, one, requireConfirm, safeBranchName, safeHash, safePath, safeStash } from './validate.js';
 
-const MAX_DIFF_CHARS = 500_000;
 const LOG_FORMAT = '--format=%H%x1f%h%x1f%an%x1f%ar%x1f%D%x1f%s%x1e';
 const BRANCH_FORMAT =
-  '--format=%(HEAD)%00%(refname:short)%00%(objectname:short)%00%(upstream:short)%00%(upstream:track)%00%(contents:subject)%00%(committerdate:relative)';
-
-const cap = (text) =>
-  text.length > MAX_DIFF_CHARS
-    ? { text: text.slice(0, MAX_DIFF_CHARS), truncated: true }
-    : { text, truncated: false };
+  '--format=%(HEAD)%00%(refname:short)%00%(objectname:short)%00%(upstream:short)%00%(upstream:track)%00%(contents:subject)%00%(committerdate:relative)%00%(objectname)';
 
 function pathList(body) {
   const { paths } = body;
@@ -20,11 +19,7 @@ function pathList(body) {
   return paths.map(safePath);
 }
 
-function requireConfirm(body) {
-  if (body.confirm !== true) throw new HttpError(400, 'This action requires confirm: true');
-}
-
-export function createRoutes(repo) {
+export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh'] } = {}) {
   const run = (args, options) => git(repo, args, options);
   const out = async (args, options) => (await run(args, options)).stdout;
 
@@ -37,22 +32,43 @@ export function createRoutes(repo) {
 
   const hasCommits = async () => (await run(['rev-parse', '--verify', '--quiet', 'HEAD'], { ok: [0, 1] })).code === 0;
   const branchRef = (name) => `refs/heads/${safeBranchName(name)}`;
+  const currentBranch = async () => {
+    const head = await run(['symbolic-ref', '-q', '--short', 'HEAD'], { ok: [0, 1] });
+    return head.code === 0 ? head.stdout.trim() : null;
+  };
+
+  async function resolveCommit(value) {
+    const hash = safeHash(value);
+    const res = await run(['rev-parse', '--verify', '--quiet', `${hash}^{commit}`], { ok: [0, 1] });
+    if (res.code !== 0) throw new HttpError(404, 'Commit not found');
+    return res.stdout.trim();
+  }
+
+  let emptyTree = null;
+  async function parentsOf(hash) {
+    return (await out(['rev-list', '--parents', '-n1', hash])).trim().split(' ').slice(1);
+  }
+  async function baseOf(hash) {
+    const parents = await parentsOf(hash);
+    if (parents.length > 0) return parents[0];
+    emptyTree ??= (await run(['hash-object', '-t', 'tree', '--stdin'], { input: '' })).stdout.trim();
+    return emptyTree;
+  }
+
+  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, currentBranch, resolveCommit, parentsOf, baseOf, runner, protocols };
 
   return {
-    'GET /api/status': async () =>
-      parseStatus(await out(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'])),
+    'GET /api/status': async () => {
+      const status = parseStatus(await out(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all']));
+      const operations = await detectOperations(repo);
+      return { ...status, operations: operations.map((op) => op.kind) };
+    },
 
     'GET /api/diff': async ({ query }) => {
       const path = safePath(one(query, 'path'));
       const area = one(query, 'area');
-      const base = ['--no-color', '--no-ext-diff'];
-      const commands = {
-        staged: ['diff', '--cached', ...base, '--', path],
-        unstaged: ['diff', ...base, '--', path],
-        untracked: ['diff', '--no-index', ...base, '--', '/dev/null', path],
-      };
-      if (!Object.hasOwn(commands, area)) throw new HttpError(400, 'area must be staged, unstaged or untracked');
-      return cap(await out(commands[area], { ok: [0, 1] }));
+      const text = await out(workingDiffArgs(area, path), { ok: [0, 1] });
+      return area === 'untracked' ? { ...cap(text), hunks: [] } : withHunks(text);
     },
 
     'GET /api/branches': async () =>
@@ -147,5 +163,9 @@ export function createRoutes(repo) {
         await run(['stash', 'drop', safeStash(body.ref)]);
         return { ok: true };
       }),
+
+    ...historyRoutes(ctx),
+    ...actionRoutes(ctx),
+    ...syncRoutes(ctx),
   };
 }

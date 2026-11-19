@@ -1,9 +1,12 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
+  import ConflictBanner from './ConflictBanner.svelte';
   import Dialog from './Dialog.svelte';
   import DiffView from './DiffView.svelte';
+  import HistoryView from './HistoryView.svelte';
   import Icon from './Icon.svelte';
   import Panel from './Panel.svelte';
+  import SyncBar from './SyncBar.svelte';
   import { errorText, repoApi } from './lib/api.js';
 
   let { repo, onstatus, onunauthorized, onclose, ondoctor } = $props();
@@ -30,7 +33,16 @@
     commits: [],
     stashes: [['n', 'stash changes'], ['g', 'pop'], ['d', 'drop']],
   };
-  const GLOBAL_HINTS = [['1-4', 'panels'], ['r', 'refresh'], ['t', 'theme'], ['?', 'help']];
+  const GLOBAL_HINTS = [['1-4', 'panels'], ['h', 'history'], ['r', 'refresh'], ['?', 'help']];
+  const HISTORY_HINTS = [['j / k', 'move'], ['.', 'actions'], ['Enter', 'files'], ['w', 'working copy'], ['r', 'refresh'], ['?', 'help']];
+  const ACTIVE_OPERATIONS = ['merge', 'rebase', 'cherry-pick', 'revert'];
+  const HUNK_ACTIONS = {
+    unstaged: [
+      { action: 'stage', label: 'Stage hunk' },
+      { action: 'discard', label: 'Discard hunk', danger: true },
+    ],
+    staged: [{ action: 'unstage', label: 'Unstage hunk' }],
+  };
 
   const api = $derived(repoApi(repo));
 
@@ -43,14 +55,19 @@
   let panel = $state('files');
   let view = $state('files');
   let cursor = $state({ files: 0, branches: 0, commits: 0, stashes: 0 });
-  let diff = $state({ title: '', sub: '', text: '', truncated: false, loading: false, error: '' });
+  let diff = $state({ title: '', sub: '', text: '', truncated: false, hunks: [], path: null, area: null, loading: false, error: '' });
   let message = $state('');
   let busy = $state(false);
   let notice = $state({ kind: 'ok', text: '' });
   let dialog = $state(null);
   let messageField = $state();
+  let mode = $state('working');
+  let historyView = $state();
   let diffSeq = 0;
   let noticeTimer;
+
+  const operation = $derived((status?.operations ?? []).find((op) => ACTIVE_OPERATIONS.includes(op)) ?? null);
+  const conflicts = $derived((status?.files ?? []).filter((f) => f.conflict));
 
   const files = $derived(status?.files ?? []);
   const staged = $derived(files.filter((f) => f.index !== '.' && !f.conflict));
@@ -68,13 +85,21 @@
   const commitItems = $derived(commits.map((c) => ({ ...c, key: c.hash })));
   const stashItems = $derived(stashes.map((s) => ({ ...s, key: s.ref })));
   const canCommit = $derived(staged.length > 0 && message.trim() !== '' && !busy);
-  const hints = $derived([...HINTS[panel], ...GLOBAL_HINTS]);
+  const hints = $derived(mode === 'history' ? HISTORY_HINTS : [...HINTS[panel], ...GLOBAL_HINTS]);
   const selectedFile = $derived(fileItems[cursor.files]);
 
   const current = $derived.by(() => {
     if (panel === 'files') {
       const item = fileItems[cursor.files];
-      return item && { title: item.file.path, sub: item.area, load: () => api.diff(item.file.path, item.area) };
+      return (
+        item && {
+          title: item.file.path,
+          sub: item.area,
+          path: item.file.path,
+          area: item.file.conflict ? null : item.area,
+          load: () => api.diff(item.file.path, item.area),
+        }
+      );
     }
     if (panel === 'branches') {
       const branch = branches[cursor.branches];
@@ -96,7 +121,7 @@
   async function loadDiff(target) {
     const seq = ++diffSeq;
     if (!target) {
-      diff = { title: '', sub: '', text: '', truncated: false, loading: false, error: '' };
+      diff = { title: '', sub: '', text: '', truncated: false, hunks: [], path: null, area: null, loading: false, error: '' };
       return;
     }
     diff.title = target.title;
@@ -105,7 +130,7 @@
     diff.error = '';
     try {
       const result = await target.load();
-      if (seq === diffSeq) diff = { title: target.title, sub: target.sub, ...result, loading: false, error: '' };
+      if (seq === diffSeq) diff = { title: target.title, sub: target.sub, hunks: [], path: target.path ?? null, area: target.area ?? null, ...result, loading: false, error: '' };
     } catch (error) {
       if (seq === diffSeq) diff = { ...diff, text: '', loading: false, error: errorText(error) };
     }
@@ -252,11 +277,54 @@
     const target = event.target;
     if (target instanceof HTMLElement && target.matches('input, textarea, select')) return;
     const index = Number(event.key) - 1;
-    if (index >= 0 && index < PANELS.length) focusPanel(PANELS[index][0]);
-    else if (event.key === 'r') refresh();
+    if (event.key === 'r') refreshAll();
+    else if (event.key === 'h' && mode !== 'history') switchMode('history');
+    else if (event.key === 'w' && mode !== 'working') switchMode('working');
+    else if (mode !== 'working') return;
+    else if (index >= 0 && index < PANELS.length) focusPanel(PANELS[index][0]);
     else if (event.key === 'c') messageField?.focus();
     else return;
     event.preventDefault();
+  }
+
+  export function refreshAll() {
+    refresh();
+    if (mode === 'history') historyView?.refresh();
+  }
+
+  async function switchMode(next) {
+    mode = next;
+    await tick();
+    document.getElementById(next === 'history' ? 'list-history' : 'list-files')?.focus();
+  }
+
+  function onHunk(action, hunk) {
+    const { path, area } = diff;
+    if (!path || !area) return;
+    const send = () => act(() => api.hunk({ path, area, action, index: hunk.index, id: hunk.id, confirm: action === 'discard' }));
+    if (action !== 'discard') return send();
+    dialog = {
+      type: 'confirm',
+      title: 'Discard this hunk?',
+      text: `This block of changes in ${path} will be lost. This cannot be undone.`,
+      confirmLabel: 'Discard hunk',
+      onconfirm: send,
+    };
+  }
+
+  function onOperation(action) {
+    const run = () => act(() => api.operation(action), `${action === 'continue' ? 'Continued' : action === 'abort' ? 'Aborted' : 'Skipped'} ${operation}`);
+    if (action === 'continue') return run();
+    dialog = {
+      type: 'confirm',
+      title: action === 'abort' ? `Abort the ${operation}?` : 'Skip this commit?',
+      text:
+        action === 'abort'
+          ? `Your branch goes back to where it was before the ${operation}. Conflict resolutions made so far are lost.`
+          : 'The commit that conflicts is left out of the result.',
+      confirmLabel: action === 'abort' ? 'Abort' : 'Skip commit',
+      onconfirm: run,
+    };
   }
 
   function onMessageKey(event) {
@@ -314,7 +382,22 @@
     </div>
   </main>
 {:else}
-  <div class="repo-view" data-view={view}>
+  <div class="repo-view" data-view={view} data-mode={mode}>
+    <div class="modebar">
+      <div class="modes" role="group" aria-label="Repository view">
+        <button type="button" class="mode-btn" aria-pressed={mode === 'working'} aria-keyshortcuts="w" onclick={() => switchMode('working')}>Working copy</button>
+        <button type="button" class="mode-btn" aria-pressed={mode === 'history'} aria-keyshortcuts="h" onclick={() => switchMode('history')}>History</button>
+      </div>
+      <SyncBar repoApi={api} {status} onchanged={refreshAll} onnotice={say} {onunauthorized} />
+    </div>
+
+    {#if operation}
+      <ConflictBanner {operation} {conflicts} {busy} onaction={onOperation} onresolve={(path, side) => act(() => api.resolve(path, side), `Kept ${side === 'ours' ? 'current' : 'incoming'} version of ${path}`)} />
+    {/if}
+
+    {#if mode === 'history'}
+      <HistoryView bind:this={historyView} repoApi={api} {status} {branches} onchanged={refresh} onnotice={say} {onunauthorized} />
+    {:else}
     <nav class="tabs" aria-label="Views">
       {#each [...PANELS, ['diff', 'Diff']] as [id, label]}
         <button type="button" class="tab" aria-current={view === id ? 'page' : undefined} onclick={() => (id === 'diff' ? (view = 'diff') : focusPanel(id))}>
@@ -484,7 +567,18 @@
       </div>
 
       <section class="main" aria-label="Changes and commit">
-        <DiffView title={diff.title} sub={diff.sub} text={diff.text} truncated={diff.truncated} loading={diff.loading} error={diff.error} />
+        <DiffView
+          title={diff.title}
+          sub={diff.sub}
+          text={diff.text}
+          truncated={diff.truncated}
+          loading={diff.loading}
+          error={diff.error}
+          hunks={diff.hunks ?? []}
+          hunkActions={HUNK_ACTIONS[diff.area] ?? []}
+          onhunk={onHunk}
+          {busy}
+        />
         <form class="commit" onsubmit={(e) => (e.preventDefault(), commit())}>
           <label class="field-label" for="commit-message">Commit message</label>
           <textarea
@@ -508,6 +602,7 @@
         </form>
       </section>
     </div>
+    {/if}
 
     <footer class="statusbar">
       <p class="notice" class:error={notice.kind === 'error'} role="status" aria-live="polite">{notice.text}</p>
@@ -554,9 +649,48 @@
 
 <style>
   .repo-view {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    display: flex;
+    flex-direction: column;
     min-height: 0;
+    min-width: 0;
+  }
+  .repo-view > :global(.body),
+  .repo-view > :global(.history) {
+    flex: 1;
+  }
+  .modebar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 10px 12px 0;
+  }
+  .modes {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-md);
+    background: var(--canvas-soft);
+  }
+  .mode-btn {
+    min-height: 30px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--body);
+    font: 500 13px var(--sans);
+    cursor: pointer;
+    transition: background-color var(--ease);
+  }
+  .mode-btn:hover {
+    color: var(--ink);
+  }
+  .mode-btn[aria-pressed='true'] {
+    background: var(--card);
+    box-shadow: inset 0 0 0 1px var(--control-border);
+    color: var(--ink);
   }
 
   .tabs {
@@ -755,6 +889,12 @@
   }
 
   @media (max-width: 899px) {
+    .modebar {
+      padding: 8px 8px 0;
+    }
+    .mode-btn {
+      min-height: 44px;
+    }
     .tabs {
       display: flex;
       gap: 4px;
