@@ -11,7 +11,7 @@ describe('remote URL helpers', () => {
   });
 
   it('converts between https and ssh forms', () => {
-    expect(toSsh('https://gitlab.example.com/yogacp/lazygit-ui.git')).toBe('git@gitlab.example.com:yogacp/lazygit-ui.git');
+    expect(toSsh('https://gitlab.example.com/yogacp/legit.git')).toBe('git@gitlab.example.com:yogacp/legit.git');
     expect(toSsh('https://github.com/team/app')).toBe('git@github.com:team/app.git');
     expect(toHttps('git@github.com:team/app.git')).toBe('https://github.com/team/app.git');
     expect(toHttps('ssh://git@git.example.com:2222/group/sub/app.git')).toBe('https://git.example.com/group/sub/app.git');

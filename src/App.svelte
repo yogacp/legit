@@ -89,7 +89,7 @@
   }
 
   $effect(() => {
-    document.title = repo ? `${repo} · lazygit-ui` : meta && !meta.root ? 'Choose workspace · lazygit-ui' : 'Repositories · lazygit-ui';
+    document.title = repo ? `${repo} · Legit` : meta && !meta.root ? 'Choose workspace · Legit' : 'Repositories · Legit';
   });
 
   onMount(async () => {
@@ -116,7 +116,7 @@
 
 {#if unauthorized}
   <main class="gate">
-    <h1>Open lazygit-ui from its link</h1>
+    <h1>Open Legit from its link</h1>
     <p>
       This page needs the session token that the server prints in your terminal (or in <code>docker compose logs</code>) when it
       starts. Open that full link, which ends in <code>/?t=…</code>.
@@ -127,9 +127,9 @@
   <div class="app">
     <a class="skip" href="#main" onclick={skipToContent}>Skip to content</a>
     <header class="top">
-      <a class="brand" href="/" onclick={(e) => (e.preventDefault(), navigate(null))} aria-label="lazygit-ui, all repositories">
+      <a class="brand" href="/" onclick={(e) => (e.preventDefault(), navigate(null))} aria-label="Legit, all repositories">
         <span class="brand-mark"><Icon name="git-branch" size={20} /></span>
-        <span class="wordmark">lazygit-ui</span>
+        <span class="wordmark"><span class="le">Le</span><span class="git">git</span></span>
       </a>
 
       <nav class="crumbs" aria-label="Location">
@@ -184,14 +184,14 @@
 
     {#if metaError}
       <main class="gate">
-        <h1>lazygit-ui could not start</h1>
+        <h1>Legit could not start</h1>
         <p role="alert">{metaError}</p>
       </main>
     {:else if meta && !meta.root}
       <main class="first-run" id="main">
         <h1>Choose your workspace folder</h1>
         <p class="first-lead">
-          lazygit-ui lists the git repositories inside this folder and clones new ones into it. Pick the folder where you keep your projects; you can
+          Legit lists the git repositories inside this folder and clones new ones into it. Pick the folder where you keep your projects; you can
           change it later.
         </p>
         <FolderPicker onchoose={chooseWorkspace} onunauthorized={() => (unauthorized = true)} />
@@ -264,7 +264,7 @@
     color: var(--muted);
     font-size: 12px;
     line-height: 1.4;
-    text-align: left;
+    text-align: center;
   }
   .copyright.fixed {
     position: fixed;
@@ -313,6 +313,12 @@
     font-size: 18px;
     font-weight: 400;
     letter-spacing: -0.02em;
+  }
+  .wordmark .le {
+    color: var(--brand);
+  }
+  .wordmark .git {
+    color: var(--ink);
   }
   .crumbs {
     display: flex;

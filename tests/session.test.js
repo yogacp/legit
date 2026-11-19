@@ -10,11 +10,11 @@ import { findRunning, readSession, removeSession, sessionPath, writeSession } fr
 import { makeRoot } from './helpers.js';
 
 describe('session file', () => {
-  const dir = () => mkdtempSync(join(tmpdir(), 'lazygit-ui-session-'));
+  const dir = () => mkdtempSync(join(tmpdir(), 'legit-session-'));
 
   it('writes a private file per port and reads it back', () => {
     const path = sessionPath(dir(), 5001);
-    expect(path.endsWith(join('.lazygit-ui', 'session-5001.json'))).toBe(true);
+    expect(path.endsWith(join('.legit', 'session-5001.json'))).toBe(true);
     writeSession(path, { url: 'http://localhost:5001/?t=abc', token: 'abc', port: 5001 });
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(readSession(path)).toMatchObject({ token: 'abc', port: 5001 });
@@ -59,7 +59,7 @@ function freePort() {
 function startProcess(port, root) {
   const child = spawn(process.execPath, ['server/index.js'], {
     cwd: PROJECT_DIR,
-    env: { ...process.env, PORT: String(port), LAZYGIT_UI_ROOT: root, LAZYGIT_UI_TOKEN: '', NO_COLOR: '1' },
+    env: { ...process.env, PORT: String(port), LEGIT_ROOT: root, LEGIT_TOKEN: '', NO_COLOR: '1' },
   });
   let stdout = '';
   let stderr = '';
@@ -77,7 +77,7 @@ function startProcess(port, root) {
   return { child, exited, output, waitFor };
 }
 
-describe('npm start when lazygit-ui is already running', () => {
+describe('npm start when Legit is already running', () => {
   const children = [];
   beforeAll(() => {
     if (!existsSync(join(PROJECT_DIR, 'dist', 'index.html'))) throw new Error('Run "npm run build" before these tests');
@@ -91,14 +91,14 @@ describe('npm start when lazygit-ui is already running', () => {
     const root = makeRoot();
     const first = startProcess(port, root);
     children.push(first);
-    await first.waitFor('lazygit-ui is running');
+    await first.waitFor('Legit is running');
     const link = /http:\/\/localhost:\d+\/\?t=[\w-]+/.exec(first.output().stdout)?.[0];
     expect(link).toMatch(new RegExp(`^http://localhost:${port}/\\?t=`));
     expect(existsSync(sessionPath(PROJECT_DIR, port))).toBe(true);
 
     const second = startProcess(port, root);
     expect(await second.exited).toBe(0);
-    expect(second.output().stdout).toContain('lazygit-ui is already running');
+    expect(second.output().stdout).toContain('Legit is already running');
     expect(second.output().stdout).toContain(link);
     expect(existsSync(sessionPath(PROJECT_DIR, port))).toBe(true);
 
@@ -109,7 +109,7 @@ describe('npm start when lazygit-ui is already running', () => {
 
   it('reports another program on the port, even with a stale session file', async () => {
     const port = await freePort();
-    const other = http.createServer((_, res) => res.end('not lazygit-ui'));
+    const other = http.createServer((_, res) => res.end('not legit'));
     await new Promise((resolve) => other.listen(port, '127.0.0.1', resolve));
     const path = sessionPath(PROJECT_DIR, port);
     writeSession(path, { url: `http://localhost:${port}/?t=stale`, token: 'stale-token-0000000', port });

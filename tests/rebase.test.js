@@ -78,7 +78,7 @@ describe('rebase editor script', () => {
     writeFileSync(join(dir, 'done'), `pick ${H(1)}\nreword ${H(2)}\n`);
     writeFileSync(planPath, JSON.stringify({ todo: 'pick abc\n', messages: { [H(2)]: 'From plan' }, doneFile: join(dir, 'done') }));
     const run = (mode, file) =>
-      execFileSync(process.execPath, ['scripts/rebase-editor.js', mode, file], { env: { ...process.env, LAZYGIT_UI_REBASE_PLAN: planPath } });
+      execFileSync(process.execPath, ['scripts/rebase-editor.js', mode, file], { env: { ...process.env, LEGIT_REBASE_PLAN: planPath } });
     writeFileSync(join(dir, 'todo'), 'original');
     run('todo', join(dir, 'todo'));
     expect(readFileSync(join(dir, 'todo'), 'utf8')).toBe('pick abc\n');
@@ -109,7 +109,7 @@ describe('interactive rebase over http', () => {
   const base = () => sh(repo, 'rev-parse', 'HEAD~5').trim();
   const range = () => sh(repo, 'rev-list', '--reverse', 'HEAD~5..HEAD').trim().split('\n');
   const start = (steps, extra = {}) => server.post('/api/rebase', { base: base(), steps, confirm: true, ...extra });
-  const planExists = () => existsSync(join(repo, '.git', 'lazygit-ui-rebase.json'));
+  const planExists = () => existsSync(join(repo, '.git', 'legit-rebase.json'));
 
   it('describes the commits after the base, oldest first, with pushed flags', async () => {
     const remote = join(makeRoot(), 'origin.git');
@@ -152,7 +152,7 @@ describe('interactive rebase over http', () => {
   });
 
   it('stores a reworded message literally, with no shell expansion', async () => {
-    const marker = join(tmpdir(), `lazygit-ui-rebase-${Date.now()}`);
+    const marker = join(tmpdir(), `legit-rebase-${Date.now()}`);
     const [c1, ...rest] = range();
     const message = `say "hi" $(touch ${marker}) \`touch ${marker}\` 'q'`;
     await start([{ hash: c1, action: 'reword', message }, ...rest.map((hash) => ({ hash, action: 'pick' }))]);

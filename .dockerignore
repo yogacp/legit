@@ -6,4 +6,5 @@ tests
 design-system
 .playwright-mcp
 *.md
+.legit
 .lazygit-ui

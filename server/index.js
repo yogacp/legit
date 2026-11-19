@@ -7,7 +7,7 @@ import { ENV_FILE, loadEnv, PROJECT_DIR, readConfig } from './config.js';
 import { findRunning, removeSession, sessionPath, writeSession } from './session.js';
 
 function fail(message) {
-  process.stderr.write(`lazygit-ui: ${message}\n`);
+  process.stderr.write(`legit: ${message}\n`);
   process.exit(1);
 }
 
@@ -19,7 +19,7 @@ function openBrowser(url) {
         ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
         : ['xdg-open', [url]];
   const child = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true });
-  child.on('error', () => process.stderr.write('lazygit-ui: could not open a browser; open the link above.\n'));
+  child.on('error', () => process.stderr.write('legit: could not open a browser; open the link above.\n'));
   child.unref();
 }
 
@@ -31,7 +31,7 @@ const distDir = join(PROJECT_DIR, 'dist');
 if (!existsSync(join(distDir, 'index.html'))) fail('dist/ is missing. Run "npm run build" first (or use "npm start").');
 
 // A root from the real environment (Docker, the shell) or the command line is fixed; one from .env can be changed in the UI
-const rootFromEnvironment = Boolean(process.env.LAZYGIT_UI_ROOT);
+const rootFromEnvironment = Boolean(process.env.LEGIT_ROOT || process.env.LAZYGIT_UI_ROOT);
 let config;
 try {
   loadEnv();
@@ -43,7 +43,7 @@ const rootLocked = config.rootFromArgs || rootFromEnvironment;
 let root = config.root;
 if (root && (!existsSync(root) || !statSync(root).isDirectory())) {
   if (rootLocked) fail(`workspace folder ${root} does not exist.`);
-  process.stderr.write(`lazygit-ui: workspace folder ${root} from .env does not exist; choose another one in the browser.\n`);
+  process.stderr.write(`legit: workspace folder ${root} from .env does not exist; choose another one in the browser.\n`);
   root = null;
 }
 
@@ -65,7 +65,7 @@ server.on('error', async (error) => {
   if (error.code !== 'EADDRINUSE') fail(error.message);
   const running = await findRunning(session, config.port);
   if (running) {
-    banner('lazygit-ui is already running', running.url, 'Stop it with Ctrl+C in the terminal where it started.');
+    banner('Legit is already running', running.url, 'Stop it with Ctrl+C in the terminal where it started.');
     if (config.open) openBrowser(running.url);
     process.exit(0);
   }
@@ -77,9 +77,9 @@ server.listen(config.port, config.host, () => {
     writeSession(session, { url, token, port: config.port, pid: process.pid, startedAt: new Date().toISOString() });
   } catch (error) {
     // The Docker image has a read-only filesystem; the link is still printed below
-    process.stderr.write(`lazygit-ui: could not save ${session} (${error.code ?? error.message}); a second npm start will not find this server.\n`);
+    process.stderr.write(`legit: could not save ${session} (${error.code ?? error.message}); a second npm start will not find this server.\n`);
   }
-  banner(root ? `lazygit-ui is running · workspace ${root}` : 'lazygit-ui is running · choose your workspace folder in the browser', url, 'Press Ctrl+C to stop.');
+  banner(root ? `Legit is running · workspace ${root}` : 'Legit is running · choose your workspace folder in the browser', url, 'Press Ctrl+C to stop.');
   if (config.open) openBrowser(url);
 });
 

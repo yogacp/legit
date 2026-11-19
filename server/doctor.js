@@ -75,7 +75,7 @@ export async function systemChecks({ root, platform = process.platform } = {}) {
   );
 
   if (root === null) {
-    results.push(check('workspace', 'Workspace folder', 'warn', 'No workspace folder chosen yet.', 'Open lazygit-ui and choose a folder on the first screen.'));
+    results.push(check('workspace', 'Workspace folder', 'warn', 'No workspace folder chosen yet.', 'Open Legit and choose a folder on the first screen.'));
   } else if (root !== undefined) {
     let rootStatus;
     try {
@@ -83,7 +83,7 @@ export async function systemChecks({ root, platform = process.platform } = {}) {
       accessSync(root, constants.W_OK);
       rootStatus = check('workspace', 'Workspace folder', 'ok', root);
     } catch {
-      rootStatus = check('workspace', 'Workspace folder', 'fail', `${root} is missing or not writable`, 'Choose another folder in lazygit-ui (Change… on the Repositories screen).');
+      rootStatus = check('workspace', 'Workspace folder', 'fail', `${root} is missing or not writable`, 'Choose another folder in Legit (Change… on the Repositories screen).');
     }
     results.push(rootStatus);
   }

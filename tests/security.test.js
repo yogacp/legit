@@ -35,7 +35,7 @@ describe('checkRequest', () => {
   const hosts = new Set(['127.0.0.1:4317']);
   const base = { method: 'GET', pathname: '/api/status' };
   const ctx = { token: TOKEN, hosts };
-  const goodHeaders = { host: '127.0.0.1:4317', 'x-lazygit-token': TOKEN };
+  const goodHeaders = { host: '127.0.0.1:4317', 'x-legit-token': TOKEN };
 
   it('allows a valid request', () => {
     expect(checkRequest({ ...base, headers: goodHeaders }, ctx)).toBeNull();
@@ -47,8 +47,8 @@ describe('checkRequest', () => {
 
   it('rejects a missing, wrong or empty token', () => {
     expect(checkRequest({ ...base, headers: { host: '127.0.0.1:4317' } }, ctx)?.status).toBe(401);
-    expect(checkRequest({ ...base, headers: { ...goodHeaders, 'x-lazygit-token': 'nope' } }, ctx)?.status).toBe(401);
-    expect(checkRequest({ ...base, headers: { ...goodHeaders, 'x-lazygit-token': '' } }, ctx)?.status).toBe(401);
+    expect(checkRequest({ ...base, headers: { ...goodHeaders, 'x-legit-token': 'nope' } }, ctx)?.status).toBe(401);
+    expect(checkRequest({ ...base, headers: { ...goodHeaders, 'x-legit-token': '' } }, ctx)?.status).toBe(401);
   });
 
   it('rejects a foreign Origin even with a valid token', () => {
@@ -97,7 +97,7 @@ describe('http surface', () => {
     // fetch() ignores a Host override, so send the raw request with node:http
     const status = await new Promise((resolve, reject) => {
       const req = http.request(
-        { host: '127.0.0.1', port: server.port, path: '/api/status', headers: { host: 'evil.test', 'x-lazygit-token': TOKEN } },
+        { host: '127.0.0.1', port: server.port, path: '/api/status', headers: { host: 'evil.test', 'x-legit-token': TOKEN } },
         (res) => {
           res.resume();
           resolve(res.statusCode);
@@ -129,7 +129,7 @@ describe('http surface', () => {
     expect(big.status).toBe(413);
     const bad = await fetch(`${server.base}/api/commit`, {
       method: 'POST',
-      headers: { 'x-lazygit-token': TOKEN, 'content-type': 'application/json' },
+      headers: { 'x-legit-token': TOKEN, 'content-type': 'application/json' },
       body: '{nope',
     });
     expect(bad.status).toBe(400);

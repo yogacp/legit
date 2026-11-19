@@ -37,7 +37,7 @@ const SECURITY_HEADERS = {
 const MAX_BODY_BYTES = 1024 * 1024;
 
 const defaultLog = (entry) =>
-  process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), service: 'lazygit-ui', ...entry })}\n`);
+  process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), service: 'legit', ...entry })}\n`);
 
 async function readJson(req) {
   const chunks = [];

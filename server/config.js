@@ -7,6 +7,13 @@ export const ENV_FILE = join(PROJECT_DIR, '.env');
 const CONFIGURABLE_PROTOCOLS = new Set(['https', 'ssh', 'http']);
 const MIN_TOKEN_LENGTH = 16;
 
+// Settings are LEGIT_*; the LAZYGIT_UI_* names from before the rename are still read
+export const LEGACY_PREFIX = 'LAZYGIT_UI_';
+export function setting(env, name) {
+  const value = env[`LEGIT_${name}`];
+  return value !== undefined && value !== '' ? value : env[`${LEGACY_PREFIX}${name}`];
+}
+
 export function expandHome(path) {
   if (path === '~') return homedir();
   if (path.startsWith('~/') || path.startsWith('~\\')) return join(homedir(), path.slice(2));
@@ -25,22 +32,22 @@ export function readConfig(argv = process.argv.slice(2), env = process.env) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer between 1 and 65535');
   const publicPort = Number(env.PUBLIC_PORT ?? port);
 
-  const protocols = (env.LAZYGIT_UI_CLONE_PROTOCOLS ?? 'https,ssh')
+  const protocols = (setting(env, 'CLONE_PROTOCOLS') ?? 'https,ssh')
     .split(',')
     .map((p) => p.trim().toLowerCase())
     .filter(Boolean);
   const unknown = protocols.filter((p) => !CONFIGURABLE_PROTOCOLS.has(p));
   if (protocols.length === 0 || unknown.length > 0) {
-    throw new Error(`LAZYGIT_UI_CLONE_PROTOCOLS accepts https, ssh, http (got: ${unknown.join(', ') || 'nothing'})`);
+    throw new Error(`LEGIT_CLONE_PROTOCOLS accepts https, ssh, http (got: ${unknown.join(', ') || 'nothing'})`);
   }
 
-  const timeoutMinutes = Number(env.LAZYGIT_UI_CLONE_TIMEOUT_MIN ?? 30);
-  if (!Number.isFinite(timeoutMinutes) || timeoutMinutes <= 0) throw new Error('LAZYGIT_UI_CLONE_TIMEOUT_MIN must be a positive number');
+  const timeoutMinutes = Number(setting(env, 'CLONE_TIMEOUT_MIN') ?? 30);
+  if (!Number.isFinite(timeoutMinutes) || timeoutMinutes <= 0) throw new Error('LEGIT_CLONE_TIMEOUT_MIN must be a positive number');
 
-  const token = env.LAZYGIT_UI_TOKEN || null;
-  if (token && token.length < MIN_TOKEN_LENGTH) throw new Error(`LAZYGIT_UI_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters`);
+  const token = setting(env, 'TOKEN') || null;
+  if (token && token.length < MIN_TOKEN_LENGTH) throw new Error(`LEGIT_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters`);
 
-  const rootValue = positional[0] ?? env.LAZYGIT_UI_ROOT ?? '';
+  const rootValue = positional[0] ?? setting(env, 'ROOT') ?? '';
   return {
     root: rootValue.trim() === '' ? null : resolve(expandHome(rootValue.trim())),
     rootFromArgs: positional[0] !== undefined,

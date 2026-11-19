@@ -40,8 +40,8 @@ async function main() {
       } else if (!statSync(root).isDirectory()) {
         throw new Error(`${root} is not a folder.`);
       }
-      setEnvValue(ENV_FILE, 'LAZYGIT_UI_ROOT', root);
-      console.log(`Saved LAZYGIT_UI_ROOT=${root} to .env`);
+      setEnvValue(ENV_FILE, 'LEGIT_ROOT', root, { replaces: ['LAZYGIT_UI_ROOT'] });
+      console.log(`Saved LEGIT_ROOT=${root} to .env`);
     }
 
     step('Build');
@@ -57,11 +57,11 @@ async function main() {
     }
 
     if (args.includes('--no-start')) {
-      console.log('\nSetup done. Start lazygit-ui with: npm start (choose or change the workspace folder in the browser).');
+      console.log('\nSetup done. Start Legit with: npm start (choose or change the workspace folder in the browser).');
       return;
     }
     rl?.close();
-    step('Starting lazygit-ui (Ctrl+C to stop; next time just run: npm start)');
+    step('Starting Legit (Ctrl+C to stop; next time just run: npm start)');
     process.exitCode = run([join(PROJECT_DIR, 'server', 'index.js'), '--open']);
   } finally {
     rl?.close();
@@ -72,7 +72,7 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
   try {
     await main();
   } catch (error) {
-    console.error(`\nlazygit-ui setup: ${error.message}`);
+    console.error(`\nLegit setup: ${error.message}`);
     process.exitCode = 1;
   }
 }
