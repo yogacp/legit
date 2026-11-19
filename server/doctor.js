@@ -59,7 +59,7 @@ export async function systemChecks({ root, platform = process.platform } = {}) {
       : check('git', 'Git', 'ok', version.join('.')),
   );
 
-  const cwd = root !== undefined && existsSync(root) ? root : homedir();
+  const cwd = root && existsSync(root) ? root : homedir();
   const name = (await git(cwd, ['config', 'user.name'], { raw: true })).stdout.trim();
   const email = (await git(cwd, ['config', 'user.email'], { raw: true })).stdout.trim();
   results.push(
