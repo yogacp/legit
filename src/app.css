@@ -32,6 +32,14 @@
   --add-bg: #e3f1ec;
   --del-bg: #f8e6ea;
 
+  /* commit graph lanes, validated with the dataviz palette checks against card and canvas */
+  --lane-0: #3f8a4a;
+  --lane-1: #3f73b8;
+  --lane-2: #c0603a;
+  --lane-3: #0a8f84;
+  --lane-4: #a8701f;
+  --lane-5: #b8456b;
+
   --r-xs: 4px;
   --r-sm: 6px;
   --r-md: 8px;
@@ -58,6 +66,12 @@
   --error-text: #ff6b8a;
   --add-bg: #1f3a31;
   --del-bg: #402630;
+  --lane-0: #47995a;
+  --lane-1: #5287d0;
+  --lane-2: #c96a3c;
+  --lane-3: #16998e;
+  --lane-4: #b98426;
+  --lane-5: #c95883;
   color-scheme: dark;
 }
 
@@ -79,6 +93,12 @@
     --error-text: #ff6b8a;
     --add-bg: #1f3a31;
     --del-bg: #402630;
+    --lane-0: #47995a;
+    --lane-1: #5287d0;
+    --lane-2: #c96a3c;
+    --lane-3: #16998e;
+    --lane-4: #b98426;
+    --lane-5: #c95883;
     color-scheme: dark;
   }
 }

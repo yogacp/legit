@@ -69,9 +69,91 @@ export function parseBranches(raw) {
     .split('\n')
     .filter(Boolean)
     .map((line) => {
-      const [head, name, short, upstream, track, subject, date] = line.split('\0');
-      return { name, short, upstream: upstream || null, track: track || '', subject, date, current: head === '*' };
+      const [head, name, short, upstream, track, subject, date, hash] = line.split('\0');
+      return { name, short, hash: hash ?? null, upstream: upstream || null, track: track || '', subject, date, current: head === '*' };
     });
+}
+
+export function parseRef(decoration) {
+  if (decoration === 'HEAD') return [{ type: 'head' }];
+  if (decoration.startsWith('HEAD -> ')) return [{ type: 'head' }, ...parseRef(decoration.slice(8)).map((r) => ({ ...r, current: true }))];
+  if (decoration.startsWith('tag: refs/tags/')) return [{ type: 'tag', name: decoration.slice(15) }];
+  if (decoration.startsWith('refs/heads/')) return [{ type: 'branch', name: decoration.slice(11) }];
+  if (decoration.startsWith('refs/remotes/')) {
+    const name = decoration.slice(13);
+    return name.endsWith('/HEAD') ? [] : [{ type: 'remote', name }];
+  }
+  return [];
+}
+
+export function parseHistory(raw) {
+  return raw
+    .split('\x1e')
+    .map((chunk) => chunk.replace(/^\n/, ''))
+    .filter(Boolean)
+    .map((chunk) => {
+      const [hash, parents, author, email, time, decorations, subject] = chunk.split('\x1f');
+      return {
+        hash,
+        parents: parents ? parents.split(' ') : [],
+        author,
+        email,
+        time: Number(time),
+        refs: decorations ? decorations.split(', ').flatMap(parseRef) : [],
+        subject,
+      };
+    });
+}
+
+export function parseTags(raw) {
+  return raw
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [name, object, peeled, subject, date] = line.split('\0');
+      return { name, hash: peeled || object, annotated: Boolean(peeled), subject, date };
+    });
+}
+
+export function parseRemoteBranches(raw) {
+  return raw
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.split('\0'))
+    .filter(([ref, , symref]) => ref.startsWith('refs/remotes/') && !symref)
+    .map(([ref, hash, , date]) => {
+      const name = ref.slice('refs/remotes/'.length);
+      return { name, remote: name.split('/')[0], hash, date };
+    });
+}
+
+export function parseNameStatus(raw) {
+  const parts = raw.split('\0');
+  const files = [];
+  for (let i = 0; i < parts.length; i += 1) {
+    const status = parts[i];
+    if (!status) continue;
+    const letter = status[0];
+    if (letter === 'R' || letter === 'C') {
+      files.push({ status: letter, orig: parts[i + 1], path: parts[i + 2] });
+      i += 2;
+    } else {
+      files.push({ status: letter, orig: null, path: parts[i + 1] });
+      i += 1;
+    }
+  }
+  return files;
+}
+
+export function parseCommitMeta(raw) {
+  const [hash, parents, author, email, authorDate, committer, committerEmail, commitDate, ...body] = raw.split('\0');
+  return {
+    hash,
+    parents: parents ? parents.split(' ') : [],
+    author: { name: author, email, date: authorDate },
+    committer: { name: committer, email: committerEmail, date: commitDate },
+    message: body.join('\0').replace(/\n+$/, ''),
+  };
 }
 
 export function parseStash(raw) {
