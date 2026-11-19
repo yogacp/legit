@@ -19,7 +19,7 @@ Setup options: `--root <folder>` sets the workspace folder up front, `--no-start
 
 ## Workspace and cloning
 
-lazygit-ui shows every git repository inside the workspace folder, two levels deep, so both `app` and `team/app` layouts work. Hidden folders and `node_modules` are skipped.
+lazygit-ui shows every git repository inside the workspace folder, two levels deep, so both `app` and `team/app` layouts work. Hidden folders and `node_modules` are skipped. Repositories are shown as a tree: parent folders open and close with a click or the arrow keys (Right opens, Left closes, `*` opens all), the header has **Expand all** and **Collapse all**, and the browser remembers which folders you closed.
 
 The first time, lazygit-ui asks you to choose that folder in the browser: pick one of the common folders it finds (`~/Projects`, `~/Developer`, `~/Documents`, …) or browse to any folder inside your home folder, create a new one if you need to, and press **Use this folder**. Change it later with **Change** next to the folder name on the Repositories screen. The choice is saved as `LAZYGIT_UI_ROOT` in `.env`. When `LAZYGIT_UI_ROOT` comes from the environment (as in Docker) or the folder is passed on the command line (`npm run serve -- ~/work`), it is fixed and marked as such in the UI.
 
