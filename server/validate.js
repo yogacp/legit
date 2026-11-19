@@ -5,6 +5,12 @@ export class HttpError extends Error {
   }
 }
 
+export function one(query, name) {
+  const values = query.getAll(name);
+  if (values.length !== 1) throw new HttpError(400, `Query parameter "${name}" must appear exactly once`);
+  return values[0];
+}
+
 const HASH = /^[0-9a-f]{7,40}$/;
 const STASH = /^stash@\{\d{1,4}\}$/;
 

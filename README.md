@@ -1,59 +1,104 @@
 # lazygit-ui
 
-A local browser interface for git, in the spirit of [lazygit](https://github.com/jesseduffield/lazygit): Files, Branches, Commits and Stash panels, a diff viewer, and lazygit-style keys. Svelte 5 frontend, a dependency-free Node server that runs `git`. Visual design follows the Cursor `DESIGN.md` (warm cream canvas, hairlines, one orange action) with a warm dark variant.
+A local browser interface for git, in the spirit of [lazygit](https://github.com/jesseduffield/lazygit): pick a repository from your workspace folder or clone a new one, then work in Files, Branches, Commits and Stash panels with a diff viewer and lazygit-style keys. It does not need the lazygit CLI; it runs `git` directly.
 
-## Run
+Svelte 5 frontend, dependency-free Node server. Visual design follows the Cursor `DESIGN.md` (warm cream canvas, hairlines, one orange action) with a warm dark variant.
+
+## Quick start
+
+Clone this repository, then run the setup for your system. It checks git and Node.js 22+ (and offers to install them, asking first), installs dependencies, asks for your workspace folder, builds, runs the doctor and opens lazygit-ui in your browser.
 
 ```bash
-npm install
-npm start -- ~/path/to/repo      # builds, then serves the repo
+./setup.sh          # macOS, Linux
+setup.cmd           # Windows (Command Prompt or double-click)
 ```
 
-The server prints a link like `http://127.0.0.1:4317/?t=<token>`. Open that exact link; the token is the session credential and is removed from the address bar after load.
+Next time, just run `npm start`. It prints a link like `http://127.0.0.1:4317/?t=<token>` and opens it; the token is the session credential and is removed from the address bar after load.
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `PORT` | `4317` | Listen port |
-| `HOST` | `127.0.0.1` | Listen address |
-| `ALLOWED_HOSTS` | `127.0.0.1:PORT,localhost:PORT` | `Host` header allowlist (DNS-rebinding guard) |
-| `LAZYGIT_UI_TOKEN` | random per start | Fixed token, at least 16 characters |
+Setup options: `--root <folder>` skips the folder question, `--no-start` stops after the doctor, `--yes` accepts the defaults.
+
+## Workspace and cloning
+
+lazygit-ui shows every git repository inside the workspace folder (`LAZYGIT_UI_ROOT`, default `~/Projects`), two levels deep, so both `app` and `team/app` layouts work. Hidden folders and `node_modules` are skipped.
+
+To clone, paste a URL in **Clone a repository** and choose HTTPS or SSH (the switch converts the URL between both forms). The optional folder can be nested, like `team/app`, and always stays inside the workspace.
+
+- **HTTPS** uses the git credential manager already set up on your computer (macOS Keychain, Git Credential Manager on Windows). If a private clone fails with an authentication error, run any git command against that server once in a terminal so the credential manager saves your login.
+- **SSH** uses your SSH key or ssh-agent. The server must accept SSH connections: `git.eigerindo.co.id` sits behind Cloudflare and port 22 is closed, so use HTTPS for it.
+- URLs with a username or token inside (`https://user:token@…`) are refused, so tokens never land in `.git/config` or logs.
+
+## Doctor
+
+```bash
+npm run doctor                          # this computer and every repository in the workspace
+npm run doctor -- --repo team/app       # one repository
+npm run doctor -- --deep                # also runs git fsck (slow on large repositories)
+npm run doctor -- --remote <url>        # tests access to a remote (contacts that server)
+```
+
+It checks Node and git versions, your commit identity, the workspace folder, HTTPS credentials, SSH keys or agent, the build, the port, and per repository: dubious ownership, a stale `index.lock`, a merge, rebase, cherry-pick, revert or bisect in progress, detached HEAD and conflicts. Each problem comes with the command that fixes it. The exit code is 1 when something fails.
+
+The same checks are behind the stethoscope button in the UI.
 
 ## Run with Docker
 
 ```bash
-echo "LAZYGIT_UI_REPO=$HOME/path/to/repo" > .env    # compose reads .env; every compose command needs this variable
+cat > .env <<'EOF'
+LAZYGIT_UI_ROOT=/absolute/path/to/your/workspace
+EOF
 docker compose up --build -d
-docker compose logs lazygit-ui                      # shows the link with the token
-docker compose down                                 # stop
+docker compose logs lazygit-ui            # shows the link with the token
+docker compose exec lazygit-ui node scripts/doctor.js
+docker compose down
 ```
 
-- Only `127.0.0.1` on the host can reach the port (`LAZYGIT_UI_PORT` changes it, default 4317).
-- The repository is mounted read-write at `/repo`; `~/.gitconfig` is mounted read-only so commits use your identity (the file must exist on the host).
-- The container runs as the non-root `node` user with a read-only root filesystem and all capabilities dropped. On Linux, the repository files must be writable by uid 1000, or set `user:` in `compose.yaml`.
-- Hooks in the repository (for example `pre-commit`) run inside the container, which has only `git` and Node.
+- The port is published on `127.0.0.1` only (`LAZYGIT_UI_PORT` changes it, default 4317).
+- The workspace is mounted at `/workspace`; `~/.gitconfig` is mounted read-only so commits use your identity. Compose refuses to start if either is missing, instead of creating them as empty folders.
+- The container runs as the non-root `node` user (uid 1000) with a read-only root filesystem and all capabilities dropped. On Linux, the workspace must be writable by uid 1000.
+- **SSH clones in Docker**: add `COMPOSE_FILE=compose.yaml:compose.ssh.yaml` to `.env` (Windows: `;` instead of `:`). The container then uses your ssh-agent through its socket; private keys never enter the container, and `~/.ssh/known_hosts` is mounted read-only so host keys stay checked. Load your key with `ssh-add` first. On Linux, also set `LAZYGIT_UI_SSH_AGENT=$SSH_AUTH_SOCK`. Docker Desktop's agent socket is owned by root, so this file adds group 0 to the container user; that is an accepted trade-off given the read-only filesystem and dropped capabilities.
+- **Private HTTPS clones do not work in Docker** (there is no credential manager in the container). Use SSH there, or run lazygit-ui natively.
+
+## Configuration
+
+Set these in `.env` (setup writes `LAZYGIT_UI_ROOT`) or in the environment.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LAZYGIT_UI_ROOT` | `~/Projects` | Workspace folder; repositories are listed and cloned here |
+| `PORT` | `4317` | Listen port |
+| `HOST` | `127.0.0.1` | Listen address |
+| `ALLOWED_HOSTS` | `127.0.0.1:PORT,localhost:PORT` | `Host` header allowlist (DNS-rebinding guard) |
+| `LAZYGIT_UI_TOKEN` | random per start | Fixed token, at least 16 characters |
+| `LAZYGIT_UI_CLONE_PROTOCOLS` | `https,ssh` | Allowed clone protocols; `http` can be added for a server without TLS (credentials then travel unencrypted) |
+| `LAZYGIT_UI_CLONE_TIMEOUT_MIN` | `30` | Clone time limit in minutes |
 
 ## Keys
 
-`j`/`k` move, `1`–`4` focus a panel, `space` stage/unstage or check out, `a` stage all, `d` discard or drop (asks first), `n` new branch or stash, `g` pop stash, `c` write a message, `Ctrl/⌘ Enter` commit, `r` refresh, `t` theme, `?` help.
+Anywhere: `?` help, `t` theme, `r` refresh. Repositories: `j`/`k` move, `Enter` open, `c` clone form. Inside a repository: `1`–`4` focus a panel, `space` stage/unstage or check out, `a` stage all, `d` discard or drop (asks first), `n` new branch or stash, `g` pop stash, `c` write a message, `Ctrl/⌘ Enter` commit.
 
 ## Security model
 
-The server can run git in your repository, so treat it like a terminal.
+The server can run git in your repositories, so treat it like a terminal.
 
 - Binds to loopback by default; Docker publishes to `127.0.0.1` only.
 - Every `/api` call needs the per-start token (constant-time compare), an allowed `Host`, an allowed or absent `Origin`, and `Content-Type: application/json` on writes.
-- Git is started with `execFile` (no shell). Paths, hashes, stash refs and branch names are validated; paths follow `--` and are matched literally (`GIT_LITERAL_PATHSPECS`).
+- Repositories are resolved with `realpath` and must be top-level repositories inside the workspace; `..`, absolute paths and symlinks that leave the workspace are refused.
+- Git runs through `execFile`/`spawn` without a shell. Paths, hashes, stash refs and branch names are validated; paths follow `--` and are matched literally (`GIT_LITERAL_PATHSPECS`).
+- Clones accept only the configured protocols (`GIT_ALLOW_PROTOCOL`), so `file://`, `ext::` and `fd::` transports are blocked; URLs starting with `-` or containing credentials are refused; SSH runs with `BatchMode=yes` so it never waits for a prompt. One clone runs at a time, with a time limit; cancelling stops git and its transport helpers.
 - Destructive actions (`discard`, `stash drop`) require `confirm: true` server-side as well as a dialog in the UI.
 - Responses carry a strict CSP, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; API responses are `no-store`.
 - No rate limiter: the only client is the token holder on loopback. Not for exposure beyond localhost.
 
 ## Not in this version
 
-Push, pull and fetch (they need credentials), rebase, cherry-pick, hunk-level staging, remote branches. Use lazygit or git in a terminal for those.
+Push, pull and fetch, rebase, cherry-pick, hunk-level staging, remote branches. Use lazygit or git in a terminal for those.
 
 ## Develop
 
 ```bash
-npm test          # vitest: parsers, validation, security negatives, git integration
+npm test          # vitest: parsers, validation, security negatives, workspace, clone, doctor, git integration
 npm run build     # vite build to dist/
+npm run serve     # start without rebuilding or opening a browser
 ```
+
+Line endings are fixed by `.gitattributes`: `setup.sh` stays LF and `setup.cmd` stays CRLF on every clone.

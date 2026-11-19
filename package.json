@@ -1,14 +1,16 @@
 {
   "name": "lazygit-ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "start": "vite build && node server/index.js",
+    "setup": "node scripts/setup.js",
+    "start": "vite build && node server/index.js --open",
     "serve": "node server/index.js",
+    "doctor": "node scripts/doctor.js",
     "build": "vite build",
     "test": "vitest run"
   },

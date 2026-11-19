@@ -1,51 +1,65 @@
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { createApp } from './app.js';
-import { git } from './git.js';
-
-const MIN_TOKEN_LENGTH = 16;
+import { loadEnv, PROJECT_DIR, readConfig } from './config.js';
 
 function fail(message) {
   process.stderr.write(`lazygit-ui: ${message}\n`);
   process.exit(1);
 }
 
-const distDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+function openBrowser(url) {
+  const [cmd, args] =
+    process.platform === 'darwin'
+      ? ['open', [url]]
+      : process.platform === 'win32'
+        ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
+        : ['xdg-open', [url]];
+  const child = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true });
+  child.on('error', () => process.stderr.write('lazygit-ui: could not open a browser; open the link above.\n'));
+  child.unref();
+}
+
+const distDir = join(PROJECT_DIR, 'dist');
 if (!existsSync(join(distDir, 'index.html'))) fail('dist/ is missing. Run "npm run build" first (or use "npm start").');
 
-const requested = resolve(process.argv[2] ?? process.env.REPO ?? process.cwd());
-let repo;
+let config;
 try {
-  repo = (await git(realpathSync(requested), ['rev-parse', '--show-toplevel'])).stdout.trim();
-} catch {
-  fail(`${requested} is not a git repository`);
+  loadEnv();
+  config = readConfig();
+} catch (error) {
+  fail(error.message);
+}
+if (!existsSync(config.root) || !statSync(config.root).isDirectory()) {
+  fail(`workspace folder ${config.root} does not exist. Create it, or set LAZYGIT_UI_ROOT in .env (npm run setup does this).`);
 }
 
-const host = process.env.HOST ?? '127.0.0.1';
-const port = Number(process.env.PORT ?? 4317);
-if (!Number.isInteger(port) || port < 1 || port > 65535) fail('PORT must be an integer between 1 and 65535');
+const token = config.token ?? randomBytes(24).toString('base64url');
+const server = createApp({
+  root: config.root,
+  token,
+  hosts: config.hosts,
+  distDir,
+  cloneProtocols: config.cloneProtocols,
+  cloneTimeoutMs: config.cloneTimeoutMs,
+});
 
-const publicPort = Number(process.env.PUBLIC_PORT ?? port);
-const hosts = new Set(
-  (process.env.ALLOWED_HOSTS ?? `127.0.0.1:${port},localhost:${port}`)
-    .split(',')
-    .map((entry) => entry.trim().toLowerCase())
-    .filter(Boolean),
-);
+server.on('error', (error) => {
+  fail(error.code === 'EADDRINUSE' ? `port ${config.port} is already in use. Is lazygit-ui already running?` : error.message);
+});
 
-const configuredToken = process.env.LAZYGIT_UI_TOKEN;
-if (configuredToken && configuredToken.length < MIN_TOKEN_LENGTH) {
-  fail(`LAZYGIT_UI_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters`);
-}
-const token = configuredToken || randomBytes(24).toString('base64url');
-
-const server = createApp({ repo, token, hosts, distDir });
-server.listen(port, host, () => {
-  process.stdout.write(`lazygit-ui serving ${repo}\nOpen: http://127.0.0.1:${publicPort}/?t=${token}\n`);
+server.listen(config.port, config.host, () => {
+  const url = `http://127.0.0.1:${config.publicPort}/?t=${token}`;
+  process.stdout.write(`lazygit-ui serving workspace ${config.root}\nOpen: ${url}\n`);
+  if (config.open) openBrowser(url);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => server.close(() => process.exit(0)));
+  process.on(signal, () => {
+    server.stopClones();
+    server.close(() => process.exit(0));
+    server.closeAllConnections();
+  });
 }

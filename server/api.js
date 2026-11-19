@@ -1,7 +1,6 @@
-import { basename } from 'node:path';
 import { git } from './git.js';
 import { parseBranches, parseLog, parseStash, parseStatus } from './parse.js';
-import { HttpError, safeBranchName, safeHash, safePath, safeStash } from './validate.js';
+import { HttpError, one, safeBranchName, safeHash, safePath, safeStash } from './validate.js';
 
 const MAX_DIFF_CHARS = 500_000;
 const LOG_FORMAT = '--format=%H%x1f%h%x1f%an%x1f%ar%x1f%D%x1f%s%x1e';
@@ -12,12 +11,6 @@ const cap = (text) =>
   text.length > MAX_DIFF_CHARS
     ? { text: text.slice(0, MAX_DIFF_CHARS), truncated: true }
     : { text, truncated: false };
-
-function one(query, name) {
-  const values = query.getAll(name);
-  if (values.length !== 1) throw new HttpError(400, `Query parameter "${name}" must appear exactly once`);
-  return values[0];
-}
 
 function pathList(body) {
   const { paths } = body;
@@ -31,7 +24,7 @@ function requireConfirm(body) {
   if (body.confirm !== true) throw new HttpError(400, 'This action requires confirm: true');
 }
 
-export function createRoutes(repo, version = '0.1.0') {
+export function createRoutes(repo) {
   const run = (args, options) => git(repo, args, options);
   const out = async (args, options) => (await run(args, options)).stdout;
 
@@ -46,8 +39,6 @@ export function createRoutes(repo, version = '0.1.0') {
   const branchRef = (name) => `refs/heads/${safeBranchName(name)}`;
 
   return {
-    'GET /api/meta': async () => ({ name: basename(repo), version }),
-
     'GET /api/status': async () =>
       parseStatus(await out(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'])),
 

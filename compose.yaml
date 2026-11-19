@@ -9,12 +9,24 @@ services:
       PUBLIC_PORT: "${LAZYGIT_UI_PORT:-4317}"
       ALLOWED_HOSTS: "127.0.0.1:${LAZYGIT_UI_PORT:-4317},localhost:${LAZYGIT_UI_PORT:-4317}"
       LAZYGIT_UI_TOKEN: "${LAZYGIT_UI_TOKEN:-}"
+      LAZYGIT_UI_CLONE_PROTOCOLS: "${LAZYGIT_UI_CLONE_PROTOCOLS:-https,ssh}"
     volumes:
-      - "${LAZYGIT_UI_REPO:?Set LAZYGIT_UI_REPO to the absolute path of the git repository}:/repo"
-      - "${HOME}/.gitconfig:/home/node/.gitconfig:ro"
+      - type: bind
+        source: "${LAZYGIT_UI_ROOT:?Set LAZYGIT_UI_ROOT to the absolute path of your workspace folder}"
+        target: /workspace
+        bind:
+          create_host_path: false
+      # create_host_path: false stops Docker from creating ~/.gitconfig as a directory when the file is missing
+      - type: bind
+        source: "${HOME}/.gitconfig"
+        target: /home/node/.gitconfig
+        read_only: true
+        bind:
+          create_host_path: false
     read_only: true
     tmpfs:
       - /tmp
+      - /home/node/.ssh:uid=1000,gid=1000,mode=0700
     cap_drop:
       - ALL
     security_opt:
