@@ -1,0 +1,84 @@
+import { networkEnv } from './jobs.js';
+import { HttpError } from './validate.js';
+
+const PULL_MODES = {
+  'ff-only': ['--ff-only'],
+  merge: ['--no-rebase', '--no-edit'],
+  rebase: ['--rebase'],
+};
+const PROTECTED = new Set(['main', 'master']);
+
+export function syncRoutes({ repo, run, out, currentBranch, runner, protocols }) {
+  async function remotes() {
+    return (await out(['remote'])).split('\n').filter(Boolean);
+  }
+
+  async function config(key) {
+    const res = await run(['config', '--get', key], { ok: [0, 1] });
+    return res.code === 0 ? res.stdout.trim() : null;
+  }
+
+  async function requireBranch() {
+    const branch = await currentBranch();
+    if (!branch) throw new HttpError(409, 'Check out a branch first (HEAD is detached)');
+    return branch;
+  }
+
+  async function pushTarget(branch) {
+    const known = await remotes();
+    const upstreamRemote = await config(`branch.${branch}.remote`);
+    const upstreamMerge = await config(`branch.${branch}.merge`);
+    const remote = upstreamRemote ?? (known.includes('origin') ? 'origin' : known[0]);
+    if (!remote) throw new HttpError(409, 'This repository has no remote to push to');
+    if (!known.includes(remote)) throw new HttpError(409, `The upstream remote "${remote}" is not a configured remote`);
+    const target = upstreamRemote && upstreamMerge?.startsWith('refs/heads/') ? upstreamMerge : `refs/heads/${branch}`;
+    return { remote, target, hasUpstream: Boolean(upstreamRemote && upstreamMerge) };
+  }
+
+  async function argsFor(body) {
+    if (body.action === 'fetch') return { args: ['fetch', '--all', '--prune', '--progress'], meta: {} };
+
+    if (body.action === 'pull') {
+      const branch = await requireBranch();
+      const mode = body.mode ?? 'ff-only';
+      if (!Object.hasOwn(PULL_MODES, mode)) throw new HttpError(400, 'mode must be ff-only, merge or rebase');
+      const upstream = await run(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], { ok: [0, 128] });
+      if (upstream.code !== 0) throw new HttpError(409, `${branch} has no upstream branch yet. Push it first.`);
+      return { args: ['pull', '--progress', ...PULL_MODES[mode]], meta: { branch, mode } };
+    }
+
+    if (body.action === 'push') {
+      const branch = await requireBranch();
+      const { remote, target, hasUpstream } = await pushTarget(branch);
+      const force = body.force === true;
+      if (force) {
+        const targetName = target.slice('refs/heads/'.length);
+        if (PROTECTED.has(branch) || PROTECTED.has(targetName)) throw new HttpError(403, 'Force push to main or master is not allowed here');
+        if (body.confirmName !== branch) throw new HttpError(400, `Type the branch name (${branch}) to confirm a force push`);
+      }
+      return {
+        args: [
+          'push',
+          '--progress',
+          ...(hasUpstream ? [] : ['--set-upstream']),
+          ...(force ? [`--force-with-lease=${target}`] : []),
+          ...(body.tags === true ? ['--tags'] : []),
+          remote,
+          `refs/heads/${branch}:${target}`,
+        ],
+        meta: { branch, remote, force },
+      };
+    }
+
+    throw new HttpError(400, 'action must be fetch, pull or push');
+  }
+
+  return {
+    'POST /api/sync': async ({ body }) => {
+      if (!runner) throw new HttpError(500, 'Background jobs are not available');
+      if (runner.status().status === 'running') throw new HttpError(409, 'Another git job is already running');
+      const { args, meta } = await argsFor(body);
+      return runner.start({ kind: body.action, args, cwd: repo, env: networkEnv(protocols), meta });
+    },
+  };
+}

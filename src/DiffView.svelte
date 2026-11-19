@@ -1,28 +1,62 @@
 <script>
   import { classify } from './lib/diff.js';
 
-  let { title, sub, text, truncated, loading, error } = $props();
+  let {
+    title,
+    sub,
+    text,
+    truncated,
+    loading,
+    error,
+    empty = 'Select a file, branch, commit or stash to see its changes.',
+    hunks = [],
+    hunkActions = [],
+    onhunk,
+    busy = false,
+    actions,
+  } = $props();
 
   const parsed = $derived(classify(text));
+  const hunkAt = $derived(new Map(hunks.map((h) => [h.line, h])));
 </script>
 
 <div class="diff" aria-busy={loading}>
   <header>
     <p class="title" title={title}>{title || 'No selection'}</p>
     {#if sub}<span class="badge">{sub}</span>{/if}
+    {#if actions && title}<div class="head-actions">{@render actions()}</div>{/if}
   </header>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" role="region" aria-label="Diff" tabindex="0">
     {#if error}
       <p class="note error" role="alert">{error}</p>
     {:else if !title}
-      <p class="note">Select a file, branch, commit or stash to see its changes.</p>
+      <p class="note">{empty}</p>
     {:else if text === '' && !loading}
       <p class="note">No textual changes to show.</p>
     {:else}
       <div class="rows" class:stale={loading}>
-        {#each parsed.rows as row}
-          <div class="row {row.kind}"><span class="mark" aria-hidden="true">{row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ''}</span><span class="code">{row.kind === 'add' || row.kind === 'del' ? row.text.slice(1) : row.text}</span></div>
+        {#each parsed.rows as row, i}
+          {@const hunk = row.kind === 'hunk' ? hunkAt.get(i) : undefined}
+          {#if hunk && hunkActions.length > 0}
+            <div class="row hunk with-actions">
+              <span class="mark" aria-hidden="true"></span><span class="code">{row.text}</span>
+              <span class="hunk-actions">
+                {#each hunkActions as a (a.action)}
+                  <button
+                    type="button"
+                    class="hunk-btn"
+                    class:danger={a.danger}
+                    disabled={busy || loading}
+                    aria-label="{a.label} {hunk.index + 1} of {hunks.length}"
+                    onclick={() => onhunk?.(a.action, hunk)}>{a.label}</button
+                  >
+                {/each}
+              </span>
+            </div>
+          {:else}
+            <div class="row {row.kind}"><span class="mark" aria-hidden="true">{row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ''}</span><span class="code">{row.kind === 'add' || row.kind === 'del' ? row.text.slice(1) : row.text}</span></div>
+          {/if}
         {/each}
       </div>
       {#if parsed.hidden > 0 || truncated}
@@ -128,6 +162,54 @@
   }
   .row.hunk .code {
     padding-left: 8px;
+  }
+  .head-actions {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .row.with-actions {
+    position: sticky;
+    left: 0;
+    align-items: center;
+  }
+  .hunk-actions {
+    position: sticky;
+    right: 8px;
+    display: inline-flex;
+    gap: 6px;
+    margin-left: auto;
+    padding-left: 16px;
+    font-family: var(--sans);
+  }
+  .hunk-btn {
+    min-height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--control-border);
+    border-radius: var(--r-sm);
+    background: var(--card);
+    color: var(--ink);
+    font: 500 12px var(--sans);
+    cursor: pointer;
+    transition: background-color var(--ease);
+  }
+  .hunk-btn:hover:not(:disabled) {
+    background: var(--hairline-soft);
+  }
+  .hunk-btn:active:not(:disabled) {
+    background: var(--hairline);
+  }
+  .hunk-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .hunk-btn.danger {
+    color: var(--error-text);
+  }
+  @media (pointer: coarse), (max-width: 899px) {
+    .hunk-btn {
+      min-height: 44px;
+    }
   }
   .note {
     padding: 16px;

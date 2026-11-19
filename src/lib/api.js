@@ -52,6 +52,27 @@ async function request(method, path, params, body) {
 const get = (path, params) => request('GET', path, params);
 const post = (path, body = {}, params) => request('POST', path, params, body);
 
+async function download(path, params) {
+  const response = await fetch(`${path}?${new URLSearchParams(params)}`, { headers: { [TOKEN_HEADER]: token ?? '' } });
+  if (!response.ok) {
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+    throw new ApiError(payload?.error ?? `Download failed (${response.status})`, response.status, payload?.requestId);
+  }
+  const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'download';
+  const url = URL.createObjectURL(await response.blob());
+  const link = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return name;
+}
+
 export const api = {
   meta: () => get('/api/meta'),
   repos: () => get('/api/repos'),
@@ -59,6 +80,8 @@ export const api = {
   cloneStatus: () => get('/api/clone'),
   clone: (url, folder) => post('/api/clone', { url, folder }),
   cancelClone: () => post('/api/clone/cancel'),
+  job: () => get('/api/job'),
+  cancelJob: () => post('/api/job/cancel'),
 };
 
 export function repoApi(repo) {
@@ -80,6 +103,22 @@ export function repoApi(repo) {
     stashPush: (message) => post('/api/stash/push', { message }, r),
     stashPop: (ref) => post('/api/stash/pop', { ref }, r),
     stashDrop: (ref) => post('/api/stash/drop', { ref, confirm: true }, r),
+
+    history: ({ scope, remotes, skip, limit }) => get('/api/history', { ...r, scope, remotes: remotes ? '1' : '0', skip, limit }),
+    commitDetails: (hash) => get('/api/commit/details', { ...r, hash }),
+    commitFile: (hash, path, orig) => get('/api/commit/file', { ...r, hash, path, ...(orig && orig !== path ? { orig } : {}) }),
+    tags: () => get('/api/tags', r),
+    remotes: () => get('/api/remotes', r),
+    downloadPatch: (hash) => download('/api/commit/patch', { ...r, hash }),
+    downloadArchive: (hash) => download('/api/commit/archive', { ...r, hash }),
+
+    commitAction: (action, body) => post(`/api/commit/${action}`, body, r),
+    operation: (action) => post('/api/operation', { action, confirm: action !== 'continue' }, r),
+    resolve: (path, side) => post('/api/resolve', { path, side }, r),
+    hunk: (body) => post('/api/hunk', body, r),
+    reverse: (body) => post('/api/commit/reverse', body, r),
+    checkoutRemote: (name) => post('/api/remote-branch/checkout', { name }, r),
+    sync: (body) => post('/api/sync', body, r),
   };
 }
 

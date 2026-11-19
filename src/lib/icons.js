@@ -2,7 +2,11 @@ import arrowClockwise from '@phosphor-icons/core/regular/arrow-clockwise.svg?raw
 import arrowDown from '@phosphor-icons/core/regular/arrow-down.svg?raw';
 import arrowUndoLeft from '@phosphor-icons/core/regular/arrow-u-up-left.svg?raw';
 import arrowUp from '@phosphor-icons/core/regular/arrow-up.svg?raw';
+import caretDown from '@phosphor-icons/core/regular/caret-down.svg?raw';
 import caretLeft from '@phosphor-icons/core/regular/caret-left.svg?raw';
+import cloud from '@phosphor-icons/core/regular/cloud.svg?raw';
+import dotsThree from '@phosphor-icons/core/regular/dots-three.svg?raw';
+import tag from '@phosphor-icons/core/regular/tag.svg?raw';
 import check from '@phosphor-icons/core/regular/check.svg?raw';
 import checkCircle from '@phosphor-icons/core/regular/check-circle.svg?raw';
 import desktop from '@phosphor-icons/core/regular/desktop.svg?raw';
@@ -24,7 +28,11 @@ export const icons = {
   'arrow-down': arrowDown,
   'arrow-undo': arrowUndoLeft,
   'arrow-up': arrowUp,
+  'caret-down': caretDown,
   'caret-left': caretLeft,
+  cloud,
+  'dots-three': dotsThree,
+  tag,
   check,
   'check-circle': checkCircle,
   desktop,

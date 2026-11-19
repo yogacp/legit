@@ -23,6 +23,15 @@
         ['g', 'Pop the selected stash'],
         ['c', 'Write a commit message'],
         ['Ctrl / ⌘ Enter', 'Commit from the message box'],
+        ['h / w', 'Switch to History / Working copy'],
+      ],
+    ],
+    [
+      'History',
+      [
+        ['j / k, ↑ / ↓', 'Move between commits'],
+        ['. or Shift F10', 'Open the actions menu (or right-click a commit)'],
+        ['Enter', 'Go to the changed files'],
       ],
     ],
   ];
@@ -206,6 +215,7 @@
   .app {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     height: 100dvh;
   }
   .skip {
