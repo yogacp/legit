@@ -46,8 +46,18 @@ export function createJobRunner({ timeoutMs = 30 * 60_000, log }) {
 
   function snapshot() {
     if (!job) return { status: 'idle' };
-    const { tail, cancelReason, ...visible } = job;
+    const { tail, cancelReason, scope, ...visible } = job;
     return visible;
+  }
+
+  // scope is the repository a job runs in (absolute path); it stays on the server, callers only learn whether it is theirs
+  function statusFor(scope) {
+    return { ...snapshot(), here: Boolean(job) && job.scope === scope };
+  }
+
+  function cancelFor(scope) {
+    if (job?.status === 'running' && job.scope !== scope) throw new HttpError(409, 'The running job belongs to another repository');
+    return { ...cancel(), here: true };
   }
 
   function finish(status, error = null) {
@@ -67,12 +77,13 @@ export function createJobRunner({ timeoutMs = 30 * 60_000, log }) {
     job.onFinish?.(status);
   }
 
-  function start({ kind, args, cwd, env, meta = {}, onFinish }) {
+  function start({ kind, args, cwd, env, meta = {}, scope = null, onFinish }) {
     if (job?.status === 'running') throw new HttpError(409, `A ${job.kind} is already running`);
     job = {
       id: randomUUID(),
       kind,
       ...meta,
+      scope,
       status: 'running',
       percent: 0,
       stage: 'Starting',
@@ -160,5 +171,5 @@ export function createJobRunner({ timeoutMs = 30 * 60_000, log }) {
     }
   }
 
-  return { start, cancel, shutdown, status: snapshot };
+  return { start, cancel, cancelFor, shutdown, status: snapshot, statusFor };
 }

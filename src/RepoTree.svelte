@@ -1,6 +1,8 @@
 <script>
   import { tick } from 'svelte';
+  import ContextMenu from './ContextMenu.svelte';
   import Icon from './Icon.svelte';
+  import { openRepoWindow } from './lib/api.js';
   import { ancestors, buildRepoTree, countRepos, folderPaths, treeKey, visibleRows } from './lib/repo-tree.js';
 
   let { root, rootKey, repos, loaded, error = '', selected = $bindable(null), onopen, onrefresh } = $props();
@@ -10,6 +12,8 @@
   const legacyKey = $derived(`lazygit-ui-collapsed:${rootKey ?? root}`);
   let collapsed = $state(new Set());
   let list = $state();
+  let menu = $state(null);
+  let windowError = $state('');
 
   // Collapsed folders are remembered per workspace; new folders start open
   $effect(() => {
@@ -62,8 +66,50 @@
     list?.focus();
   }
 
+  function openInWindow(path) {
+    windowError = openRepoWindow(path) ? '' : 'The browser blocked the new window. Allow pop-ups for this page, then try again.';
+  }
+
+  function showMenu(row, x, y) {
+    if (row.node.type === 'folder') return;
+    selected = row.node.path;
+    menu = {
+      x,
+      y,
+      label: `Actions for ${row.node.path}`,
+      items: [
+        { label: 'Open', hint: 'Enter', onselect: () => onopen(row.node.path) },
+        { label: 'Open in a new window', hint: 'Shift Enter', onselect: () => openInWindow(row.node.path) },
+      ],
+    };
+  }
+
+  function onRowMenu(event, row) {
+    if (row.node.type === 'folder') return;
+    event.preventDefault();
+    list?.focus();
+    showMenu(row, event.clientX, event.clientY);
+  }
+
+  function menuAtSelected() {
+    const row = rows[index];
+    const rect = document.getElementById(`repo-row-${index}`)?.getBoundingClientRect();
+    if (row && rect) showMenu(row, rect.left + 24, rect.bottom);
+  }
+
   function onkeydown(event) {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const row = rows[index];
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault();
+      menuAtSelected();
+      return;
+    }
+    if (event.key === 'Enter' && event.shiftKey && row?.node.type === 'repo') {
+      event.preventDefault();
+      openInWindow(row.node.path);
+      return;
+    }
     if (event.key === '*') {
       save(new Set());
       event.preventDefault();
@@ -103,6 +149,9 @@
       </button>
     </div>
   </header>
+  {#if windowError}
+    <p class="window-error" role="alert">{windowError}</p>
+  {/if}
   <ul
     bind:this={list}
     id="list-repos"
@@ -131,6 +180,7 @@
         style:--level={row.level - 1}
         onclick={() => onRowClick(row)}
         ondblclick={() => !folder && onopen(row.node.path)}
+        oncontextmenu={(e) => onRowMenu(e, row)}
       >
         <span class="caret" aria-hidden="true">{#if folder}<Icon name={open ? 'caret-down' : 'caret-right'} size={14} />{/if}</span>
         <span class="glyph" aria-hidden="true"><Icon name={folder ? (open ? 'folder-open' : 'folder') : 'git-branch'} size={16} /></span>
@@ -146,6 +196,10 @@
     {/each}
   </ul>
 </section>
+
+{#if menu}
+  <ContextMenu x={menu.x} y={menu.y} items={menu.items} label={menu.label} onclose={() => (menu = null)} />
+{/if}
 
 <style>
   .panel {
@@ -279,6 +333,12 @@
   .empty {
     padding: 12px 16px;
     color: var(--muted);
+  }
+  .window-error {
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--hairline);
+    color: var(--error-text);
+    font-size: 13px;
   }
   @media (pointer: coarse), (max-width: 899px) {
     .row {
