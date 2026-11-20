@@ -38,6 +38,18 @@ Each repository has two views (switch with `w` and `h`):
 
 Right-click a commit, press `.` or `Shift F10`, or use **Actions** for: Checkout (detached HEAD), Merge into the current branch, Rebase the current branch onto it, Tag (annotated when you add a message), Branch, Archive (zip), Reset the current branch (soft, mixed, or hard, which asks you to type the branch name), Reverse commit (`git revert`), Create patch, Cherry pick and Copy SHA-1. Remote branches can be checked out as local tracking branches from the sidebar.
 
+### Switching branches
+
+The branch button next to **History** shows the current branch. Click it (or focus it and press `↓`) to open a list of local branches and remote branches that have no local branch yet; type to filter, then click a branch or press `Enter` to switch. A remote branch becomes a local branch that tracks it. The Branches panel (`space`) and the sidebar in History switch the same way.
+
+When files have uncommitted changes (untracked files included), Legit asks first:
+
+- **Stash and switch** stashes everything as "Legit: before switching to …"; it stays in the Stash list until you apply or drop it.
+- **Commit…** asks for a message, commits every change on the current branch, then switches.
+- **Cancel** leaves everything as it is.
+
+Switching is not available while a merge, rebase, cherry-pick or revert is in progress.
+
 When a merge, rebase, cherry-pick or revert stops on conflicts, a banner lists the conflicted files with **Keep current / Keep incoming** (named for upstream and your commit during a rebase), and **Continue**, **Skip** and **Abort** (abort and skip ask first).
 
 ### Interactive rebase
@@ -122,6 +134,7 @@ The server can run git in your repositories, so treat it like a terminal.
 - Credentials inside remote URLs (`https://user:token@…`) are masked in every error message, job status and log line.
 - Commit hashes, branch, tag and remote names are checked with `git rev-parse` and `git check-ref-format`; refspecs are built on the server. Hunk actions carry a hunk id and are refused if the file changed since it was shown.
 - Destructive actions (`discard`, discard hunk, `stash drop`, reset, abort and skip) require `confirm: true` server-side as well as a dialog in the UI; a hard reset and a force push also need the branch name. Force push uses `--force-with-lease` and is refused for `main` and `master`.
+- Switching branches checks the working copy on the server, in the same locked step as the switch: uncommitted changes are never carried to another branch unless the request says to stash or commit them first.
 - Interactive rebase builds the todo on the server from the commits in the range: only `pick`, `reword`, `edit`, `squash`, `fixup` and `drop`, each commit exactly once, so `exec` and the other sequencer commands cannot be injected. Git's editors point at `scripts/rebase-editor.js`, which reads the plan from a file in the repository's git dir (removed when the rebase ends); messages never appear on a command line.
 - Hooks in the repository (`pre-commit`, `pre-push`, `post-checkout`, `pre-rebase`, …) run as they would in a terminal.
 - Responses carry a strict CSP, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; API responses are `no-store`.

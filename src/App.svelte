@@ -139,7 +139,6 @@
           </a>
           <code class="repo-name" aria-current="page" title={repo}>{repo}</code>
           {#if repoStatus}
-            <code class="chip">{repoStatus.branch === '(detached)' ? 'detached HEAD' : repoStatus.branch}</code>
             {#if repoStatus.ahead > 0}
               <span class="sync"><Icon name="arrow-up" size={14} />{repoStatus.ahead}<span class="sr-only"> commits ahead of upstream</span></span>
             {/if}
@@ -396,18 +395,6 @@
   }
   .root {
     color: var(--body);
-  }
-  .chip {
-    flex: none;
-    max-width: 240px;
-    overflow: hidden;
-    padding: 2px 8px;
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--r-xs);
-    color: var(--ink);
-    font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .sync {
     display: inline-flex;

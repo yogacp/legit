@@ -8,6 +8,11 @@ import { cap, withHunks, workingDiffArgs } from './patch.js';
 import { syncRoutes } from './sync.js';
 import { HttpError, one, requireConfirm, safeBranchName, safeHash, safePath, safeStash } from './validate.js';
 
+const SWITCH_PREPARE = ['stash', 'commit'];
+const BLOCKING_OPERATIONS = ['merge', 'rebase', 'cherry-pick', 'revert'];
+// With literal pathspecs, git's internal ":/" clean after "stash -u" matches nothing and leaves untracked files behind.
+// Safe here: this stash takes no paths.
+const STASH_ENV = { GIT_LITERAL_PATHSPECS: '0' };
 const LOG_FORMAT = '--format=%H%x1f%h%x1f%an%x1f%ar%x1f%D%x1f%s%x1e';
 const BRANCH_FORMAT =
   '--format=%(HEAD)%00%(refname:short)%00%(objectname:short)%00%(upstream:short)%00%(upstream:track)%00%(contents:subject)%00%(committerdate:relative)%00%(objectname)';
@@ -56,7 +61,41 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     return emptyTree;
   }
 
-  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, currentBranch, resolveCommit, parentsOf, baseOf, runner, protocols };
+  // Switching never carries uncommitted changes to another branch: the caller stashes or commits them first
+  async function switchBranch(body, target, switchArgs) {
+    const prepare = body.prepare ?? null;
+    if (prepare !== null && !SWITCH_PREPARE.includes(prepare)) throw new HttpError(400, 'prepare must be stash or commit');
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
+    if (prepare === 'commit' && (message === '' || message.length > 20_000)) throw new HttpError(400, 'Commit message is required');
+
+    const active = (await detectOperations(repo)).find((op) => BLOCKING_OPERATIONS.includes(op.kind));
+    if (active) throw new HttpError(409, `Finish or abort the ${active.kind} before switching branches`);
+
+    const changed = (await out(['status', '--porcelain', '--untracked-files=all'])).split('\n').filter(Boolean).length;
+    let note = null;
+    if (changed > 0 && prepare === null) {
+      throw new HttpError(409, `${changed} uncommitted ${changed === 1 ? 'change' : 'changes'}. Stash or commit them before switching.`, { code: 'dirty', changed });
+    }
+    if (changed > 0 && prepare === 'stash') {
+      await run(['stash', 'push', '--include-untracked', '-m', `Legit: before switching to ${target}`], { env: STASH_ENV });
+      note = 'Your changes are in stash@{0}';
+    }
+    if (changed > 0 && prepare === 'commit') {
+      await run(['add', '-A']);
+      await run(['commit', '-F', '-'], { input: `${message}\n` });
+      note = `Your changes were committed as ${(await out(['rev-parse', '--short', 'HEAD'])).trim()}`;
+    }
+
+    try {
+      await run(switchArgs);
+    } catch (error) {
+      if (note) throw new HttpError(error.status ?? 409, `${error.message} ${note}.`);
+      throw error;
+    }
+    return { ok: true, note };
+  }
+
+  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, currentBranch, resolveCommit, parentsOf, baseOf, switchBranch, runner, protocols };
 
   return {
     'GET /api/status': async () => {
@@ -132,8 +171,7 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
         const ref = branchRef(body.branch);
         const exists = await run(['rev-parse', '--verify', '--quiet', ref], { ok: [0, 1] });
         if (exists.code !== 0) throw new HttpError(404, 'Branch not found');
-        await run(['switch', body.branch]);
-        return { ok: true };
+        return switchBranch(body, body.branch, ['switch', body.branch]);
       }),
 
     'POST /api/branch': ({ body }) =>
