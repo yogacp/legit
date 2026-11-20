@@ -61,7 +61,8 @@
       'History',
       [
         ['j / k, ↑ / ↓', 'Move between commits'],
-        ['. or Shift F10', 'Open the actions menu (or right-click a commit)'],
+        ['⌘ / Ctrl click, Shift click, Shift ↑ / ↓', 'Select several commits (Esc clears)'],
+        ['. or Shift F10', 'Open the actions menu, for the selection when several commits are selected'],
         ['Enter', 'Go to the changed files'],
       ],
     ],

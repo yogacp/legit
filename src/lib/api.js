@@ -113,6 +113,7 @@ export function repoApi(repo) {
     tags: () => get('/api/tags', r),
     remotes: () => get('/api/remotes', r),
     downloadPatch: (hash) => download('/api/commit/patch', { ...r, hash }),
+    downloadPatchSeries: (hashes) => download('/api/commit/patch', [['repo', repo], ...hashes.map((hash) => ['hash', hash])]),
     downloadArchive: (hash) => download('/api/commit/archive', { ...r, hash }),
 
     commitAction: (action, body) => post(`/api/commit/${action}`, body, r),
