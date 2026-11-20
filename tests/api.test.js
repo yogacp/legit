@@ -1,5 +1,7 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { makeRepo, sh, startServer, write } from './helpers.js';
+import { makeRepo, makeRoot, sh, startServer, write } from './helpers.js';
 
 let repo;
 let server;
@@ -146,7 +148,117 @@ describe('branches, log and stash', () => {
     expect(await json(await server.get('/api/stashes'))).toEqual([]);
   });
 
+  it('removes stashed untracked files from the working tree, and pop brings them back', async () => {
+    write(repo, 'a.txt', 'edited\n');
+    write(repo, 'dir/new.txt', 'untracked\n');
+    expect((await server.post('/api/stash/push', { message: 'with untracked' })).status).toBe(200);
+    expect(sh(repo, 'status', '--porcelain', '--untracked-files=all').trim()).toBe('');
+
+    expect((await server.post('/api/stash/pop', { ref: 'stash@{0}' })).status).toBe(200);
+    expect(sh(repo, 'status', '--porcelain', '--untracked-files=all').split('\n').filter(Boolean).sort()).toEqual([' M a.txt', '?? dir/new.txt']);
+  });
+
   it('refuses to stash a clean tree', async () => {
     expect((await server.post('/api/stash/push', {})).status).toBe(409);
+  });
+});
+
+describe('switching branches with uncommitted changes', () => {
+  const current = () => sh(repo, 'branch', '--show-current').trim();
+  const stashCount = () => sh(repo, 'stash', 'list').split('\n').filter(Boolean).length;
+  const onFeature = () => {
+    sh(repo, 'switch', '-q', '-c', 'feature');
+    write(repo, 'a.txt', 'edited\n');
+    write(repo, 'new.txt', 'untracked\n');
+  };
+
+  it('switches a clean tree without saving anything', async () => {
+    sh(repo, 'branch', 'feature');
+    const res = await server.post('/api/checkout', { branch: 'feature' });
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ ok: true, note: null });
+    expect(current()).toBe('feature');
+  });
+
+  it('refuses a dirty tree without a choice and changes nothing', async () => {
+    onFeature();
+    const res = await server.post('/api/checkout', { branch: 'main' });
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ code: 'dirty', changed: 2 });
+    expect(current()).toBe('feature');
+    expect(sh(repo, 'status', '--porcelain')).toContain(' M a.txt');
+    expect(stashCount()).toBe(0);
+  });
+
+  it('counts an untracked file as an uncommitted change', async () => {
+    sh(repo, 'switch', '-q', '-c', 'feature');
+    write(repo, 'only-new.txt', 'x\n');
+    const res = await server.post('/api/checkout', { branch: 'main' });
+    expect(res.status).toBe(409);
+    expect((await json(res)).changed).toBe(1);
+    expect(current()).toBe('feature');
+  });
+
+  it('stashes tracked and untracked changes, then switches', async () => {
+    onFeature();
+    const res = await server.post('/api/checkout', { branch: 'main', prepare: 'stash' });
+    expect(res.status).toBe(200);
+    expect((await json(res)).note).toContain('stash@{0}');
+    expect(current()).toBe('main');
+    expect(sh(repo, 'status', '--porcelain').trim()).toBe('');
+    expect(sh(repo, 'stash', 'list', '--format=%s').trim()).toContain('Legit: before switching to main');
+    expect(sh(repo, 'stash', 'show', '--include-untracked', '--name-only', 'stash@{0}')).toContain('new.txt');
+  });
+
+  it('commits every change on the old branch, then switches', async () => {
+    onFeature();
+    const res = await server.post('/api/checkout', { branch: 'main', prepare: 'commit', message: 'wip on feature' });
+    expect(res.status).toBe(200);
+    expect((await json(res)).note).toMatch(/committed as [0-9a-f]{7,}/);
+    expect(current()).toBe('main');
+    expect(sh(repo, 'log', '-1', '--format=%s', 'feature').trim()).toBe('wip on feature');
+    expect(sh(repo, 'show', '--name-only', '--format=', 'feature').split('\n').filter(Boolean).sort()).toEqual(['a.txt', 'new.txt']);
+    expect(sh(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('initial');
+    expect(sh(repo, 'status', '--porcelain').trim()).toBe('');
+  });
+
+  it('refuses a commit without a message, and an unknown choice, before touching anything', async () => {
+    onFeature();
+    expect((await server.post('/api/checkout', { branch: 'main', prepare: 'commit', message: '  ' })).status).toBe(400);
+    expect((await server.post('/api/checkout', { branch: 'main', prepare: 'discard' })).status).toBe(400);
+    expect((await server.post('/api/checkout', { branch: 'main', prepare: ['stash'] })).status).toBe(400);
+    expect(current()).toBe('feature');
+    expect(sh(repo, 'log', '-1', '--format=%s').trim()).toBe('initial');
+    expect(sh(repo, 'diff', '--cached', '--name-only').trim()).toBe('');
+    expect(stashCount()).toBe(0);
+  });
+
+  it('refuses to switch while a merge is in progress', async () => {
+    sh(repo, 'branch', 'feature');
+    writeFileSync(join(repo, '.git', 'MERGE_HEAD'), `${sh(repo, 'rev-parse', 'HEAD').trim()}\n`);
+    const res = await server.post('/api/checkout', { branch: 'feature', prepare: 'stash' });
+    expect(res.status).toBe(409);
+    expect((await json(res)).error).toMatch(/merge/);
+    expect(current()).toBe('main');
+  });
+
+  it('applies the same rules to a remote branch and tracks it', async () => {
+    const bareRoot = makeRoot();
+    const bare = join(bareRoot, 'origin.git');
+    sh(repo, 'branch', 'shared');
+    sh(bareRoot, 'clone', '-q', '--bare', repo, bare);
+    sh(repo, 'branch', '-D', 'shared');
+    sh(repo, 'remote', 'add', 'origin', bare);
+    sh(repo, 'fetch', '-q', 'origin');
+    write(repo, 'a.txt', 'edited\n');
+
+    expect((await server.post('/api/remote-branch/checkout', { name: 'origin/shared' })).status).toBe(409);
+    expect(current()).toBe('main');
+
+    const res = await server.post('/api/remote-branch/checkout', { name: 'origin/shared', prepare: 'stash' });
+    expect(res.status).toBe(200);
+    expect(current()).toBe('shared');
+    expect(sh(repo, 'rev-parse', '--abbrev-ref', 'shared@{upstream}').trim()).toBe('origin/shared');
+    expect(stashCount()).toBe(1);
   });
 });

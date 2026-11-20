@@ -1,5 +1,6 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
+  import BranchSwitcher from './BranchSwitcher.svelte';
   import ConflictBanner from './ConflictBanner.svelte';
   import Dialog from './Dialog.svelte';
   import DiffView from './DiffView.svelte';
@@ -63,11 +64,15 @@
   let messageField = $state();
   let mode = $state('working');
   let historyView = $state();
+  let switchDialog = $state(null);
+  let switchMessageField = $state();
+  let switchReturnFocus = null;
   let diffSeq = 0;
   let noticeTimer;
 
   const operation = $derived((status?.operations ?? []).find((op) => ACTIVE_OPERATIONS.includes(op)) ?? null);
   const conflicts = $derived((status?.files ?? []).filter((f) => f.conflict));
+  const switchBlocked = $derived(operation ? `Finish or abort the ${operation} before switching branches` : '');
 
   const files = $derived(status?.files ?? []);
   const staged = $derived(files.filter((f) => f.index !== '.' && !f.conflict));
@@ -216,7 +221,60 @@
 
   function checkout(item) {
     if (!item || item.current) return;
-    act(() => api.checkout(item.name), `Switched to ${item.name}`);
+    switchBranch({ name: item.name, remote: false, local: item.name });
+  }
+
+  // The server refuses a dirty tree with code "dirty"; the dialog then asks how to save the changes
+  async function switchBranch(target, prepare, message) {
+    if (busy) return;
+    busy = true;
+    try {
+      const result = target.remote
+        ? await api.checkoutRemote(target.name, prepare, message)
+        : await api.checkout(target.name, prepare, message);
+      closeSwitchDialog();
+      say('ok', result?.note ? `Switched to ${target.local}. ${result.note}.` : `Switched to ${target.local}`);
+    } catch (error) {
+      if (error.details?.code === 'dirty') {
+        switchReturnFocus = document.activeElement;
+        switchDialog = { target, step: 'choose', message: '', error: '' };
+      }
+      else if (switchDialog) switchDialog.error = errorText(error);
+      else say('error', errorText(error));
+    } finally {
+      busy = false;
+      refreshAll();
+    }
+  }
+
+  // The dialog is removed from the DOM rather than closed, so the browser does not restore focus itself.
+  // Wait for the removal: while the modal is open, everything behind it is inert and cannot take focus.
+  async function closeSwitchDialog() {
+    if (!switchDialog) return;
+    const back = switchReturnFocus;
+    switchDialog = null;
+    switchReturnFocus = null;
+    await tick();
+    if (back instanceof HTMLElement && back.isConnected) back.focus();
+  }
+
+  async function commitStep() {
+    switchDialog.step = 'commit';
+    switchDialog.error = '';
+    await tick();
+    switchMessageField?.focus();
+  }
+
+  function submitSwitchCommit(event) {
+    event.preventDefault();
+    const text = switchDialog.message.trim();
+    if (text !== '') switchBranch(switchDialog.target, 'commit', text);
+  }
+
+  function fileLetter(file) {
+    if (file.untracked) return '?';
+    if (file.conflict) return 'U';
+    return file.index !== '.' ? file.index : file.worktree;
   }
 
   function newBranch() {
@@ -385,9 +443,12 @@
 {:else}
   <div class="repo-view" data-view={view} data-mode={mode}>
     <div class="modebar">
-      <div class="modes" role="group" aria-label="Repository view">
-        <button type="button" class="mode-btn" aria-pressed={mode === 'working'} aria-keyshortcuts="w" onclick={() => switchMode('working')}>Working copy</button>
-        <button type="button" class="mode-btn" aria-pressed={mode === 'history'} aria-keyshortcuts="h" onclick={() => switchMode('history')}>History</button>
+      <div class="modebar-start">
+        <div class="modes" role="group" aria-label="Repository view">
+          <button type="button" class="mode-btn" aria-pressed={mode === 'working'} aria-keyshortcuts="w" onclick={() => switchMode('working')}>Working copy</button>
+          <button type="button" class="mode-btn" aria-pressed={mode === 'history'} aria-keyshortcuts="h" onclick={() => switchMode('history')}>History</button>
+        </div>
+        <BranchSwitcher branch={status?.branch} local={branches} loadRemotes={api.remotes} disabledReason={switchBlocked} onswitch={(target) => switchBranch(target)} />
       </div>
       <SyncBar repoApi={api} {status} onchanged={refreshAll} onnotice={say} {onunauthorized} />
     </div>
@@ -397,7 +458,7 @@
     {/if}
 
     {#if mode === 'history'}
-      <HistoryView bind:this={historyView} repoApi={api} {status} {branches} onchanged={refresh} onnotice={say} {onunauthorized} />
+      <HistoryView bind:this={historyView} repoApi={api} {status} {branches} onchanged={refresh} onnotice={say} onswitch={(target) => switchBranch(target)} {onunauthorized} />
     {:else}
     <nav class="tabs" aria-label="Views">
       {#each [...PANELS, ['diff', 'Diff']] as [id, label]}
@@ -648,6 +709,62 @@
   </Dialog>
 {/if}
 
+{#if switchDialog}
+  {@const shown = files.slice(0, 8)}
+  <Dialog title="Uncommitted changes" onclose={closeSwitchDialog} wide>
+    <p class="dialog-text">
+      {files.length === 1 ? 'One file has' : `${files.length} files have`} changes that are not committed{#if status?.branch && status.branch !== '(detached)'}{' '}on <code>{status.branch}</code>{/if}. Save them before switching to <code>{switchDialog.target.local}</code>.
+    </p>
+    <ul class="dirty-files" aria-label="Uncommitted files">
+      {#each shown as file (file.path)}
+        {@const letter = fileLetter(file)}
+        <li>
+          <span class="st st-{letter === '?' ? 'untracked' : letter}" aria-hidden="true">{letter}</span>
+          <span class="path">{file.path}</span>
+          <span class="sr-only">{STATUS_NAMES[letter] ?? letter}</span>
+        </li>
+      {/each}
+    </ul>
+    {#if files.length > shown.length}
+      <p class="dirty-more">and {files.length - shown.length} more</p>
+    {/if}
+
+    {#if switchDialog.step === 'commit'}
+      <form class="switch-commit" onsubmit={submitSwitchCommit}>
+        <label class="field-label" for="switch-commit-message">Commit message</label>
+        <textarea
+          id="switch-commit-message"
+          class="field"
+          rows="3"
+          maxlength="20000"
+          placeholder="Summarize the change"
+          bind:this={switchMessageField}
+          bind:value={switchDialog.message}
+          aria-describedby="switch-commit-help"
+        ></textarea>
+        <p class="field-help" id="switch-commit-help">
+          Every change above, untracked files included, is committed on <code>{status?.branch ?? 'the current branch'}</code>.
+        </p>
+        {#if switchDialog.error}<p class="field-error" role="alert">{switchDialog.error}</p>{/if}
+        <div class="dialog-actions">
+          <button class="btn" type="button" disabled={busy} onclick={() => ((switchDialog.step = 'choose'), (switchDialog.error = ''))}>Back</button>
+          <button class="btn primary" type="submit" disabled={busy || switchDialog.message.trim() === ''} aria-busy={busy}>Commit and switch</button>
+        </div>
+      </form>
+    {:else}
+      <p class="dialog-text switch-help">
+        <strong>Stash</strong> keeps them in the Stash list to apply later. <strong>Commit</strong> records them on the current branch.
+      </p>
+      {#if switchDialog.error}<p class="field-error switch-error" role="alert">{switchDialog.error}</p>{/if}
+      <div class="dialog-actions">
+        <button class="btn" type="button" disabled={busy} onclick={closeSwitchDialog}>Cancel</button>
+        <button class="btn" type="button" disabled={busy} onclick={commitStep}>Commit…</button>
+        <button class="btn primary" type="button" disabled={busy} aria-busy={busy} onclick={() => switchBranch(switchDialog.target, 'stash')}>Stash and switch</button>
+      </div>
+    {/if}
+  </Dialog>
+{/if}
+
 <style>
   .repo-view {
     display: flex;
@@ -666,6 +783,13 @@
     justify-content: space-between;
     gap: 8px 16px;
     padding: 10px 12px 0;
+  }
+  .modebar-start {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
   }
   .modes {
     display: inline-flex;
@@ -864,6 +988,47 @@
     font: 400 11px var(--mono);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .dirty-files {
+    display: grid;
+    gap: 2px;
+    max-height: 200px;
+    margin: 0 0 8px;
+    padding: 8px 12px;
+    overflow-y: auto;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    list-style: none;
+  }
+  .dirty-files li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .dirty-more {
+    margin-bottom: 8px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .switch-help {
+    margin-top: 12px;
+    font-size: 13px;
+  }
+  .switch-help strong {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .switch-error {
+    margin-bottom: 16px;
+  }
+  .switch-commit {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .switch-commit .dialog-actions {
+    margin-top: 12px;
   }
 
   .load-error {
