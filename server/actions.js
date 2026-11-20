@@ -23,7 +23,7 @@ function hunkRef(body) {
 
 const STALE = 'The file changed since it was shown. Refresh and try again.';
 
-export function actionRoutes({ repo, run, out, exclusive, currentBranch, resolveCommit, parentsOf, baseOf }) {
+export function actionRoutes({ repo, run, out, exclusive, currentBranch, resolveCommit, parentsOf, baseOf, switchBranch }) {
   const ok = { ok: true };
 
   async function checkRefName(kind, name) {
@@ -198,8 +198,7 @@ export function actionRoutes({ repo, run, out, exclusive, currentBranch, resolve
         const name = safeBranchName(body.name);
         const exists = await run(['rev-parse', '--verify', '--quiet', `refs/remotes/${name}`], { ok: [0, 1] });
         if (exists.code !== 0) throw new HttpError(404, 'Remote branch not found');
-        await run(['switch', '--track', name]);
-        return ok;
+        return switchBranch(body, name, ['switch', '--track', name]);
       }),
   };
 }

@@ -211,7 +211,7 @@ export function createApp({
       }
     } catch (error) {
       if (error instanceof HttpError) {
-        sendJson(error.status, { error: error.message, requestId });
+        sendJson(error.status, { ...error.details, error: error.message, requestId });
       } else {
         log({ level: 'error', event: 'unhandled_error', request_id: requestId, message: String(error?.message ?? error) });
         sendJson(500, { error: 'Internal error', requestId });

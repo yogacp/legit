@@ -26,6 +26,7 @@ import sun from '@phosphor-icons/core/regular/sun.svg?raw';
 import trash from '@phosphor-icons/core/regular/trash.svg?raw';
 import warning from '@phosphor-icons/core/regular/warning.svg?raw';
 import xCircle from '@phosphor-icons/core/regular/x-circle.svg?raw';
+import magnifyingGlass from '@phosphor-icons/core/regular/magnifying-glass.svg?raw';
 
 export const icons = {
   'arrow-clockwise': arrowClockwise,
@@ -47,6 +48,7 @@ export const icons = {
   folder: folderSimple,
   'git-branch': gitBranch,
   'list-plus': listPlus,
+  'magnifying-glass': magnifyingGlass,
   minus,
   moon,
   plus,
