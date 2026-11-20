@@ -2,7 +2,9 @@ import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { stat, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { extname, resolve, sep } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
+import { createAgentLogs, defaultAgentLogDir } from './agent-logs.js';
+import { DEFAULT_HOOK } from './ai.js';
 import { createRoutes } from './api.js';
 import { createCloner, DEFAULT_PROTOCOLS } from './clone.js';
 import { parseGitVersion, repoChecks, systemChecks } from './doctor.js';
@@ -12,6 +14,7 @@ import { checkRequest } from './security.js';
 import { HttpError, one } from './validate.js';
 import { createWorkspace } from './workspace.js';
 import { createRootManager } from './workspace-root.js';
+import { PROJECT_DIR } from './config.js';
 
 const VERSION = '1.1.1';
 const REPO_ROUTE_KEYS = new Set(Object.keys(createRoutes('.')));
@@ -74,6 +77,8 @@ export function createApp({
   cloneTimeoutMs,
   sharedPlaces = null,
   dataDir = null,
+  agentLogDir = defaultAgentLogDir(),
+  aiHook = DEFAULT_HOOK(PROJECT_DIR),
 }) {
   let workspace = workspaceRoot ? createWorkspace(workspaceRoot) : null;
   // Asked once per server start; git does not change while Legit runs
@@ -90,6 +95,7 @@ export function createApp({
   const runner = createJobRunner({ timeoutMs: cloneTimeoutMs, log });
   const cloner = createCloner({ getWorkspace: requireWorkspace, protocols: cloneProtocols, runner });
   const repoRoutes = new Map();
+  const agentLogs = createAgentLogs({ dir: agentLogDir, store: dataDir ? join(dataDir, '.legit') : null, log });
 
   const globalRoutes = {
     'GET /api/meta': async () => ({
@@ -120,6 +126,13 @@ export function createApp({
       log({ level: 'info', event: 'workspace_changed' });
       return { root: rootManager.display(real), rootPath: real };
     },
+    'GET /api/ai/agent-logs': async () => agentLogs.status(),
+    'POST /api/ai/agent-logs': async ({ body }) => {
+      if (typeof body.enabled !== 'boolean') throw new HttpError(400, 'enabled must be true or false');
+      agentLogs.setEnabled(body.enabled);
+      log({ level: 'info', event: 'agent_logs_setting', enabled: body.enabled });
+      return agentLogs.status();
+    },
     'GET /api/job': async () => runner.status(),
     'POST /api/job/cancel': async () => runner.cancel(),
     'GET /api/clone': async () => runner.status(),
@@ -132,7 +145,7 @@ export function createApp({
     if (Object.hasOwn(globalRoutes, key)) return globalRoutes[key];
     if (REPO_ROUTE_KEYS.has(key)) {
       const repo = await requireWorkspace().resolveRepo(one(query, 'repo'));
-      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols }));
+      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols, agentLogs, hook: aiHook }));
       return repoRoutes.get(repo)[key];
     }
     const known = [...Object.keys(globalRoutes), ...REPO_ROUTE_KEYS].some((k) => k.split(' ')[1] === pathname);

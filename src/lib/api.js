@@ -85,6 +85,8 @@ export const api = {
   folderSuggestions: () => get('/api/fs/suggestions'),
   createFolder: (parent, name) => post('/api/fs/mkdir', { parent, name }),
   setWorkspace: (path) => post('/api/workspace', { path }),
+  agentLogs: () => get('/api/ai/agent-logs'),
+  setAgentLogs: (enabled) => post('/api/ai/agent-logs', { enabled }),
 };
 
 export function repoApi(repo) {
@@ -126,6 +128,9 @@ export function repoApi(repo) {
     cancelSync: () => post('/api/sync/cancel', {}, r),
     rebasePlan: (base) => get('/api/rebase/plan', { ...r, base }),
     rebase: (base, steps) => post('/api/rebase', { base, steps, confirm: true }, r),
+    ai: (hashes) => request('GET', `/api/ai?${new URLSearchParams([['repo', repo], ...hashes.map((hash) => ['hash', hash])])}`),
+    aiHook: () => get('/api/ai/hook', r),
+    setAiHook: (action) => post('/api/ai/hook', { action }, r),
   };
 }
 

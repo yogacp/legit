@@ -101,6 +101,16 @@ When a merge, rebase, cherry-pick or revert stops on conflicts, a banner lists t
 - It needs a clean working copy, and refuses ranges that contain merge commits. Commits that are already on a remote are marked, with a reminder that the result needs **Force push (with lease)**. Escape or Cancel ask before discarding a changed plan.
 - Commit message lines that start with `#` are removed, as git does by default.
 
+### AI model per commit
+
+History marks commits made or edited with an AI assistant with a small **AI** label (its tooltip names the model); the commit details show the model and where it came from. Legit looks in this order:
+
+1. **git notes** in `refs/notes/ai`, written by the optional hook below.
+2. **The commit itself**: `Co-Authored-By` trailers of Claude Code (`noreply@anthropic.com`, with the model when the name carries it), GitHub Copilot, Cursor and Devin; `AI-Model:` / `Assisted-by:` trailers; "Generated with Claude Code"; aider's `(aider)` author.
+3. **Claude Code's session logs**, only after you turn on **Settings › AI models › Use the logs** (off by default). Legit reads `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`) on this computer and keeps only times, model names, the paths of edited files and the time span and printed hash of each `git commit` the agent ran, in `.legit/agent-index.json` in its data folder (deleted when you turn the setting off). Prompts, code and commands are not kept or shown. A commit made inside the agent's `git commit` call in this repository, or whose hash that call printed, is an exact match. A commit you made yourself is marked **estimated** (dashed label) when Claude Code edited some of its files after the previous commit, with how many. The first read of large logs takes a while and runs in the background; later reads only take what was added.
+
+Claude Code deletes old logs, so to keep the model for good, right-click a repository on the Repositories screen and choose **Record AI models…**. Legit adds a `post-commit` hook that, when the commit comes from Claude Code (`CLAUDECODE=1`), reads the model from the end of that session's log and writes `AI-Agent` and `AI-Model` to `refs/notes/ai`. It never replaces a hook you already have or a shared hooks folder (`core.hooksPath`, husky); it shows the line to add instead. Notes stay local unless you push them (`git push origin refs/notes/ai`), and they are not carried over to rebased commits unless `notes.rewriteRef` includes `refs/notes/ai`. The hook calls Legit's Node and script by their full path; if Legit moves, turn recording off and on again.
+
 ## Fetch, pull and push
 
 The buttons above every repository run in the background with progress and **Cancel**, one job at a time.
@@ -181,7 +191,8 @@ The server can run git in your repositories, so treat it like a terminal.
 - Destructive actions (`discard`, discard hunk, `stash drop`, reset, abort and skip) require `confirm: true` server-side as well as a dialog in the UI; a hard reset and a force push also need the branch name. Force push uses `--force-with-lease` and is refused for `main` and `master`.
 - Switching branches checks the working copy on the server, in the same locked step as the switch: uncommitted changes are never carried to another branch unless the request says to stash or commit them first.
 - Interactive rebase builds the todo on the server from the commits in the range: only `pick`, `reword`, `edit`, `squash`, `fixup` and `drop`, each commit exactly once, so `exec` and the other sequencer commands cannot be injected. Git's editors point at `scripts/rebase-editor.js`, which reads the plan from a file in the repository's git dir (removed when the rebase ends); messages never appear on a command line.
-- Hooks in the repository (`pre-commit`, `pre-push`, `post-checkout`, `pre-rebase`, …) run as they would in a terminal.
+- Hooks in the repository (`pre-commit`, `pre-push`, `post-checkout`, `pre-rebase`, …) run as they would in a terminal. Legit writes one hook only when asked (**Record AI models…**): a `post-commit` hook marked as Legit's, never over an existing hook or into a `core.hooksPath` folder, and removes only its own.
+- Reading Claude Code logs is off until turned on in Settings. The index keeps times, model names and file paths only; prompt text, code and commands are dropped while reading and never stored, logged or sent to the page.
 - Responses carry a strict CSP, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; API responses are `no-store`.
 - No rate limiter: the only client is the token holder on loopback. Not for exposure beyond localhost.
 - Desktop app: the windows show the app's own server only. Navigation to anything other than `http://localhost:<its port>/` (or the built-in start page) is cancelled, `window.open` to anything else is refused, and the pages get no Tauri commands at all (no capabilities are granted). The token is 24 random bytes from the operating system, new on every start.

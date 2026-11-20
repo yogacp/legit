@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
+  import { api, errorText } from './lib/api.js';
   import { setTheme, theme } from './lib/theme.svelte.js';
 
   let { meta, onclose, onchangeworkspace, onshortcuts } = $props();
@@ -12,6 +13,38 @@
   ];
 
   let heading = $state();
+  let agentLogs = $state(null);
+  let agentError = $state('');
+  let agentBusy = $state(false);
+  let poll;
+
+  const agentStatus = $derived.by(() => {
+    if (agentError) return agentError;
+    if (!agentLogs) return 'Checking…';
+    if (agentLogs.indexing) return 'Reading the logs…';
+    if (agentLogs.error) return agentLogs.error;
+    if (!agentLogs.enabled) return agentLogs.available ? 'Off.' : 'No Claude Code logs on this computer.';
+    if (!agentLogs.indexedAt) return 'On. The logs are read the next time history is shown.';
+    return `On. ${agentLogs.files} log ${agentLogs.files === 1 ? 'file' : 'files'} read, last at ${new Date(agentLogs.indexedAt).toLocaleTimeString()}.`;
+  });
+
+  // Polls only while the server is still reading the logs
+  async function loadAgentLogs(work = api.agentLogs) {
+    clearTimeout(poll);
+    try {
+      agentLogs = await work();
+      agentError = '';
+    } catch (error) {
+      agentError = errorText(error);
+    }
+    if (agentLogs?.indexing) poll = setTimeout(() => loadAgentLogs(), 1000);
+  }
+
+  async function setAgentLogs(enabled) {
+    agentBusy = true;
+    await loadAgentLogs(() => api.setAgentLogs(enabled));
+    agentBusy = false;
+  }
 
   function onWindowKey(event) {
     if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
@@ -19,7 +52,11 @@
     onclose();
   }
 
-  onMount(() => heading?.focus());
+  onMount(() => {
+    heading?.focus();
+    loadAgentLogs();
+    return () => clearTimeout(poll);
+  });
 </script>
 
 <svelte:window onkeydown={onWindowKey} />
@@ -68,6 +105,42 @@
         {#if !meta.rootLocked}
           <button class="btn" type="button" onclick={onchangeworkspace}><Icon name="folder" size={16} />Change</button>
         {/if}
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="settings-ai">
+    <h2 id="settings-ai">AI models</h2>
+    <div class="row">
+      <div class="label wide">
+        <p class="name" id="agent-logs-label">Read Claude Code logs</p>
+        <p class="help" id="agent-logs-help">
+          Shows which model made or edited each commit in History, also when the commit message does not say. Legit reads the session logs in
+          <code>{agentLogs?.dir ?? '~/.claude/projects'}</code> on this computer and keeps only times, model names and the paths of edited files;
+          prompts and code are not kept or shown. Commit messages and git notes are always used.
+        </p>
+      </div>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={agentLogs?.enabled ?? false}
+          disabled={!agentLogs || agentBusy || (!agentLogs.available && !agentLogs.enabled)}
+          onchange={(e) => setAgentLogs(e.currentTarget.checked)}
+          aria-labelledby="agent-logs-label"
+          aria-describedby="agent-logs-help agent-logs-status"
+        />
+        Use the logs
+      </label>
+    </div>
+    <p class="status" id="agent-logs-status" role="status" class:error={agentError || agentLogs?.error}>{agentStatus}</p>
+    <div class="row">
+      <div class="label wide">
+        <p class="name">Keep the model in git notes</p>
+        <p class="help">
+          Claude Code deletes old logs. To keep the model of each new commit for good, right-click a repository on the Repositories screen and
+          choose <strong>Record AI models…</strong>; Legit then adds a post-commit hook that writes the model of every Claude Code commit to
+          <code>refs/notes/ai</code>.
+        </p>
       </div>
     </div>
   </section>
@@ -149,6 +222,37 @@
   .name {
     color: var(--ink);
     font-weight: 500;
+  }
+  .label.wide {
+    max-width: 520px;
+  }
+  .help code,
+  .help strong {
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    color: var(--ink);
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .check input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--primary);
+  }
+  .status {
+    margin: 8px 0 16px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .status.error {
+    color: var(--error-text);
   }
   .help {
     color: var(--muted);
