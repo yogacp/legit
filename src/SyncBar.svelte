@@ -3,7 +3,7 @@
   import ContextMenu from './ContextMenu.svelte';
   import Dialog from './Dialog.svelte';
   import Icon from './Icon.svelte';
-  import { api, errorText } from './lib/api.js';
+  import { errorText } from './lib/api.js';
 
   let { repoApi, status, onchanged, onnotice, onunauthorized } = $props();
 
@@ -17,23 +17,29 @@
   let forceName = $state('');
   let forceError = $state('');
   let pollTimer;
+  // Id of this repository's job that this window saw running; only its end is announced here
+  let watched = null;
 
   const branch = $derived(status?.branch && status.branch !== '(detached)' ? status.branch : null);
   const running = $derived(job.status === 'running');
+  const busyElsewhere = $derived(running && !job.here ? `Waiting for a ${job.kind} in another window` : '');
   const canForce = $derived(Boolean(branch) && !PROTECTED.has(branch));
 
   async function poll() {
     clearTimeout(pollTimer);
     try {
-      job = await api.job();
+      job = await repoApi.syncJob();
     } catch (error) {
       if (error.status === 401) return onunauthorized?.();
       return;
     }
     if (job.status === 'running') {
-      pollTimer = setTimeout(poll, 600);
+      if (job.here) watched = job.id;
+      pollTimer = setTimeout(poll, job.here ? 600 : 1500);
       return;
     }
+    if (!job.here || job.id !== watched) return;
+    watched = null;
     if (!['fetch', 'pull', 'push'].includes(job.kind)) return;
     if (job.status === 'done') {
       failure = null;
@@ -56,6 +62,7 @@
     failure = null;
     try {
       job = await repoApi.sync(body);
+      watched = job.id;
       poll();
     } catch (error) {
       if (error.status === 401) return onunauthorized?.();
@@ -65,7 +72,7 @@
 
   async function cancel() {
     try {
-      job = await api.cancelJob();
+      job = await repoApi.cancelSync();
     } catch (error) {
       onnotice?.('error', errorText(error));
     }
@@ -111,8 +118,11 @@
   onDestroy(() => clearTimeout(pollTimer));
 </script>
 
+<!-- Another window may have started or finished a job meanwhile -->
+<svelte:window onfocus={poll} />
+
 <div class="sync" aria-label="Sync with remote" role="group">
-  {#if running && ['fetch', 'pull', 'push'].includes(job.kind)}
+  {#if running && job.here && ['fetch', 'pull', 'push'].includes(job.kind)}
     <div class="progress" aria-live="polite">
       <span class="stage"><span class="kind">{job.kind}</span> {job.stage}</span>
       <div class="bar" role="progressbar" aria-label="{job.kind} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={job.percent}>
@@ -121,7 +131,9 @@
       <button class="btn small" type="button" onclick={cancel}>Cancel</button>
     </div>
   {:else}
-    {#if failure?.diverged}
+    {#if busyElsewhere}
+      <span class="hint" role="status">{busyElsewhere}</span>
+    {:else if failure?.diverged}
       <span class="hint">Branches diverged:</span>
       <button class="btn small" type="button" onclick={() => start({ action: 'pull', mode: 'merge' })}>Pull with merge</button>
       <button class="btn small" type="button" onclick={() => start({ action: 'pull', mode: 'rebase' })}>Pull with rebase</button>

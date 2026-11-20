@@ -13,7 +13,16 @@
   const COPYRIGHT = `Copyright © ${new Date().getFullYear()} Legit contributors All rights reserved.`;
   const KEYS = [
     ['Anywhere', [['?', 'Show this list'], ['t', 'Switch theme'], ['r', 'Refresh']]],
-    ['Repositories', [['j / k, ↑ / ↓', 'Move in the list'], ['Enter / Space', 'Open the repository'], ['c', 'Go to the clone form']]],
+    [
+      'Repositories',
+      [
+        ['j / k, ↑ / ↓', 'Move in the list'],
+        ['Enter / Space', 'Open the repository'],
+        ['Shift Enter', 'Open the repository in a new window'],
+        ['Shift F10', 'Open the actions menu (or right-click a repository)'],
+        ['c', 'Go to the clone form'],
+      ],
+    ],
     [
       'Inside a repository',
       [
@@ -90,7 +99,9 @@
   }
 
   $effect(() => {
-    document.title = repo ? `${repo} · Legit` : meta && !meta.root ? 'Choose workspace · Legit' : 'Repositories · Legit';
+    const branch = repoStatus?.branch === '(detached)' ? 'detached HEAD' : repoStatus?.branch;
+    if (repo) document.title = branch ? `${repo} · ${branch} · Legit` : `${repo} · Legit`;
+    else document.title = meta && !meta.root ? 'Choose workspace · Legit' : 'Repositories · Legit';
   });
 
   onMount(async () => {

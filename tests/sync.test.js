@@ -161,4 +161,42 @@ describe('remote safety', () => {
     });
     expect(job).toMatchObject({ status: 'cancelled', kind: 'fetch' });
   });
+
+  it('tells each repository whether the running job is its own, and only lets the owner cancel it', async () => {
+    hang = await hangingServer();
+    sh(alice, 'remote', 'set-url', 'origin', hang.url());
+    const started = await server.post('/api/sync', { action: 'fetch' });
+    expect(await started.json()).toMatchObject({ status: 'running', kind: 'fetch', here: true });
+
+    const mine = await (await server.get('/api/sync/job?repo=alice')).json();
+    const theirs = await (await server.get('/api/sync/job?repo=bob')).json();
+    expect(mine).toMatchObject({ status: 'running', kind: 'fetch', here: true });
+    expect(theirs).toMatchObject({ status: 'running', kind: 'fetch', here: false });
+    for (const body of [mine, theirs, await (await server.get('/api/job')).json()]) {
+      expect(JSON.stringify(body)).not.toContain(root);
+      expect(body).not.toHaveProperty('scope');
+    }
+
+    expect((await server.post('/api/sync?repo=bob', { action: 'fetch' })).status).toBe(409);
+    const refused = await server.post('/api/sync/cancel?repo=bob', {});
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toMatch(/another repository/);
+    expect((await (await server.get('/api/sync/job?repo=alice')).json()).status).toBe('running');
+
+    expect((await server.post('/api/sync/cancel?repo=alice', {})).status).toBe(200);
+    const done = await waitFor(async () => {
+      const j = await (await server.get('/api/sync/job?repo=alice')).json();
+      return j.status !== 'running' && j;
+    });
+    expect(done).toMatchObject({ status: 'cancelled', here: true });
+    expect((await (await server.get('/api/sync/job?repo=bob')).json()).here).toBe(false);
+  });
+
+  it('reports a clone as belonging to no repository', async () => {
+    hang = await hangingServer();
+    expect((await server.post('/api/clone', { url: hang.url('x') })).status).toBe(200);
+    expect(await (await server.get('/api/sync/job?repo=alice')).json()).toMatchObject({ status: 'running', kind: 'clone', here: false });
+    expect((await server.post('/api/sync/cancel?repo=alice', {})).status).toBe(409);
+    expect((await server.post('/api/clone/cancel', {})).status).toBe(200);
+  });
 });
