@@ -108,6 +108,7 @@ The buttons above every repository run in the background with progress and **Can
 - **Fetch** runs `git fetch --all --prune`.
 - **Pull** only fast-forwards. When the branches have diverged, choose **Pull with merge** or **Pull with rebase**.
 - **Push** pushes the current branch to its upstream, or to `origin` with `--set-upstream` the first time. The menu next to it adds **Push with all tags** and **Force push (with lease)**, which uses `--force-with-lease`, needs you to type the branch name, and is never available for `main` or `master`.
+- With more than one remote, the same menu lists **Push to <remote>** for each of them (the upstream's remote is marked). Pushing to another remote leaves the branch's upstream as it is; a branch without an upstream gets that remote as its upstream. Only configured remote names are accepted.
 - Private remotes over HTTPS use your credential manager, exactly as in a terminal. Inside Docker there is none, so use SSH there.
 
 ## Settings

@@ -43,7 +43,7 @@
     if (!['fetch', 'pull', 'push'].includes(job.kind)) return;
     if (job.status === 'done') {
       failure = null;
-      onnotice?.('ok', `${DONE_TEXT[job.kind]}${job.branch ? ` ${job.branch}` : ''}`);
+      onnotice?.('ok', `${DONE_TEXT[job.kind]}${job.branch ? ` ${job.branch}` : ''}${job.kind === 'push' && job.remote ? ` to ${job.remote}` : ''}`);
     } else if (job.status === 'failed') {
       failure = {
         kind: job.kind,
@@ -78,14 +78,34 @@
     }
   }
 
-  function openPushMenu(event) {
+  // With several remotes the menu also offers each one; the upstream's remote is marked
+  async function openPushMenu(event) {
     const rect = event.currentTarget.getBoundingClientRect();
+    let names = [];
+    try {
+      names = (await repoApi.remotes()).remotes;
+    } catch (error) {
+      if (error.status === 401) return onunauthorized?.();
+      onnotice?.('error', `Could not list the remotes: ${errorText(error)}`);
+    }
+    const upstreamRemote = names.filter((name) => status?.upstream?.startsWith(`${name}/`)).sort((a, b) => b.length - a.length)[0] ?? null;
+    const perRemote =
+      names.length > 1
+        ? [
+            { separator: true },
+            ...names.map((name) => ({
+              label: name === upstreamRemote ? `Push to ${name} (upstream)` : `Push to ${name}`,
+              onselect: () => start({ action: 'push', remote: name }),
+            })),
+          ]
+        : [];
     menu = {
       x: rect.left,
       y: rect.bottom + 4,
       items: [
         { label: 'Push', onselect: () => start({ action: 'push' }) },
         { label: 'Push with all tags', onselect: () => start({ action: 'push', tags: true }) },
+        ...perRemote,
         { separator: true },
         {
           label: 'Force push (with lease)…',
