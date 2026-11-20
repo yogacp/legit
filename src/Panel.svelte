@@ -1,7 +1,14 @@
 <script>
-  let { id, title, items, cursor, empty, onmove, onactivate, onfocus, keys = {}, actions, row } = $props();
+  import Icon from './Icon.svelte';
+
+  // multiselect: Cmd/Ctrl+click toggles, Shift+click and Shift+Arrow select a range, Esc clears; the owner keeps the keys
+  let { id, title, note = '', items, cursor, empty, onmove, onactivate, onfocus, keys = {}, actions, row, multiselect = false, picked = [], onpick } = $props();
 
   let list;
+  let anchor = null;
+
+  const isPicked = (item) => multiselect && picked.includes(item.key);
+  const rangeKeys = (from, to) => items.slice(Math.min(from, to), Math.max(from, to) + 1).map((item) => item.key);
 
   $effect(() => {
     if (items.length === 0) return;
@@ -13,7 +20,18 @@
   function onkeydown(event) {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const last = items.length - 1;
-    if (Object.hasOwn(STEP, event.key)) {
+    if (multiselect && event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp') && last >= 0) {
+      event.preventDefault();
+      anchor ??= cursor;
+      const next = Math.min(Math.max(cursor + (event.key === 'ArrowDown' ? 1 : -1), 0), last);
+      onmove(next);
+      onpick(rangeKeys(anchor, next));
+    } else if (multiselect && event.key === 'Escape' && picked.length > 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      anchor = null;
+      onpick([]);
+    } else if (Object.hasOwn(STEP, event.key)) {
       event.preventDefault();
       if (last >= 0) onmove(Math.min(Math.max(cursor + STEP[event.key], 0), last));
     } else if (event.key === 'Home' || event.key === 'End') {
@@ -29,11 +47,25 @@
     onmove(index);
     list.focus();
   }
+
+  function onclick(event, index) {
+    if (multiselect && (event.metaKey || event.ctrlKey)) {
+      const key = items[index].key;
+      onpick(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key]);
+      anchor = index;
+    } else if (multiselect && event.shiftKey) {
+      onpick(rangeKeys(anchor ?? cursor, index));
+    } else {
+      if (multiselect && picked.length > 0) onpick([]);
+      anchor = index;
+    }
+    select(index);
+  }
 </script>
 
 <section class="panel" data-panel={id} aria-labelledby="{id}-title">
   <header>
-    <h2 id="{id}-title">{title}<span class="count">{items.length}</span></h2>
+    <h2 id="{id}-title">{title}<span class="count">{items.length}</span>{#if note}<span class="note">{note}</span>{/if}</h2>
     <div class="actions">{@render actions?.()}</div>
   </header>
   <ul
@@ -43,6 +75,7 @@
     role="listbox"
     tabindex="0"
     aria-labelledby="{id}-title"
+    aria-multiselectable={multiselect || undefined}
     aria-activedescendant={items.length > 0 ? `${id}-opt-${cursor}` : undefined}
     {onkeydown}
     onfocus={() => onfocus(id)}
@@ -56,12 +89,15 @@
         id="{id}-opt-{index}"
         class="opt"
         class:sel={index === cursor}
+        class:picked={isPicked(item)}
         role="option"
-        aria-selected={index === cursor}
-        onclick={() => select(index)}
+        aria-selected={multiselect && picked.length > 0 ? isPicked(item) : index === cursor}
+        onclick={(event) => onclick(event, index)}
+        onmousedown={(event) => multiselect && event.shiftKey && event.preventDefault()}
         ondblclick={() => onactivate?.(item)}
       >
         {@render row(item)}
+        {#if isPicked(item)}<span class="pick" aria-hidden="true"><Icon name="check" size={14} /></span>{/if}
       </li>
     {:else}
       <li class="empty" role="presentation">{empty}</li>
@@ -107,6 +143,12 @@
     font: 400 12px var(--mono);
     letter-spacing: 0;
   }
+  .note {
+    color: var(--ink);
+    font: 500 12px var(--sans);
+    letter-spacing: 0;
+    text-transform: none;
+  }
   .actions {
     display: flex;
     gap: 2px;
@@ -151,6 +193,16 @@
     inset: 0 auto 0 0;
     width: 3px;
     background: var(--ink);
+  }
+  .opt.picked,
+  .panel:focus-within .opt.picked {
+    background: var(--surface-strong);
+  }
+  .pick {
+    display: inline-flex;
+    flex: none;
+    margin-left: auto;
+    color: var(--ink);
   }
   .empty {
     padding: 12px 16px;
