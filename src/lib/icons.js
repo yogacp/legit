@@ -32,12 +32,14 @@ import clockCounterClockwise from '@phosphor-icons/core/regular/clock-counter-cl
 import eraser from '@phosphor-icons/core/regular/eraser.svg?raw';
 import downloadSimple from '@phosphor-icons/core/regular/download-simple.svg?raw';
 import x from '@phosphor-icons/core/regular/x.svg?raw';
+import gear from '@phosphor-icons/core/regular/gear.svg?raw';
 
 export const icons = {
   'app-window': appWindow,
   'clock-counter-clockwise': clockCounterClockwise,
   'download-simple': downloadSimple,
   eraser,
+  gear,
   x,
   'arrow-clockwise': arrowClockwise,
   'arrow-down': arrowDown,

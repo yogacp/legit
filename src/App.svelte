@@ -6,6 +6,7 @@
   import Icon from './Icon.svelte';
   import RepoPicker from './RepoPicker.svelte';
   import RepoView from './RepoView.svelte';
+  import SettingsPage from './SettingsPage.svelte';
   import TabBar from './TabBar.svelte';
   import Workspace from './Workspace.svelte';
   import { api, errorText, initToken, openRepoWindow } from './lib/api.js';
@@ -71,6 +72,7 @@
   let tabState = $state({ tabs: [], active: readRepo() });
   let recent = $state([]);
   let picker = $state(null);
+  let settingsOpen = $state(readSettings());
   let pickerReturnFocus = null;
   let repoStatus = $state(null);
   let dialog = $state(null);
@@ -82,6 +84,10 @@
   const rootName = $derived(meta?.root ? meta.root.split(/[\\/]/).filter(Boolean).pop() ?? meta.root : '');
   const tabsKey = $derived(meta?.rootPath ? `legit-tabs:${meta.rootPath}` : null);
   const recentKey = $derived(meta?.rootPath ? `legit-recent:${meta.rootPath}` : null);
+
+  function readSettings() {
+    return new URL(window.location.href).searchParams.has('settings');
+  }
 
   function readRepo() {
     return new URL(window.location.href).searchParams.get('repo');
@@ -115,13 +121,16 @@
     const url = new URL(window.location.href);
     if (repo) url.searchParams.set('repo', repo);
     else url.searchParams.delete('repo');
+    if (settingsOpen) url.searchParams.set('settings', '');
+    else url.searchParams.delete('settings');
     if (`${url.pathname}${url.search}` !== `${window.location.pathname}${window.location.search}`) {
       window.history.pushState(null, '', `${url.pathname}${url.search}`);
     }
   }
 
   function navigate(name) {
-    if (name === repo) return;
+    if (name === repo && !settingsOpen) return;
+    settingsOpen = false;
     tabState = name ? openTab(tabState, name) : { ...tabState, active: null };
     repoStatus = null;
     syncUrl();
@@ -131,6 +140,17 @@
     const before = repo;
     tabState = closeTab(tabState, name);
     if (repo !== before) repoStatus = null;
+    syncUrl();
+  }
+
+  function openSettings() {
+    if (!meta || settingsOpen) return;
+    settingsOpen = true;
+    syncUrl();
+  }
+
+  function closeSettings() {
+    settingsOpen = false;
     syncUrl();
   }
 
@@ -184,13 +204,14 @@
     writeStored(localStorage, recentKey, JSON.stringify(next));
   });
 
-  function refresh() {
-    (repo ? repoView : workspace)?.refresh();
+  async function refresh() {
+    if (settingsOpen) meta = await api.meta();
+    else (repo ? repoView : workspace)?.refresh();
   }
 
   function skipToContent(event) {
     event.preventDefault();
-    document.getElementById(repo ? 'list-files' : 'list-repos')?.focus();
+    document.getElementById(settingsOpen ? 'settings-title' : repo ? 'list-files' : 'list-repos')?.focus();
   }
 
   function onWindowKey(event) {
@@ -215,15 +236,26 @@
     await api.setWorkspace(path);
     meta = await api.meta();
     dialog = null;
+    const keepSettings = settingsOpen;
     if (repo) navigate(null);
     loadTabs();
+    settingsOpen = keepSettings;
+    syncUrl();
     workspace?.refresh();
   }
 
   $effect(() => {
     const branch = repoStatus?.branch === '(detached)' ? 'detached HEAD' : repoStatus?.branch;
-    if (repo) document.title = branch ? `${repo} · ${branch} · Legit` : `${repo} · Legit`;
+    if (settingsOpen) document.title = 'Settings · Legit';
+    else if (repo) document.title = branch ? `${repo} · ${branch} · Legit` : `${repo} · Legit`;
     else document.title = meta && !meta.root ? 'Choose workspace · Legit' : 'Repositories · Legit';
+  });
+
+  // The desktop app's menu (Legit › Settings… / File › Settings…) sends this; the page gets no other way in
+  onMount(() => {
+    const open = () => openSettings();
+    window.addEventListener('legit:open-settings', open);
+    return () => window.removeEventListener('legit:open-settings', open);
   });
 
   onMount(async () => {
@@ -246,6 +278,7 @@
   onpopstate={() => {
     const fromUrl = readRepo();
     tabState = fromUrl ? openTab(tabState, fromUrl) : { ...tabState, active: null };
+    settingsOpen = readSettings();
     repoStatus = null;
   }}
 />
@@ -302,6 +335,9 @@
         >
           <Icon name={THEME_ICON[theme.mode]} />
         </button>
+        <button class="icon-btn" type="button" onclick={openSettings} aria-label="Settings" aria-pressed={settingsOpen} title="Settings">
+          <Icon name="gear" />
+        </button>
         <button class="icon-btn" type="button" onclick={() => (dialog = 'help')} aria-label="Keyboard shortcuts" aria-keyshortcuts="?" title="Shortcuts (?)">
           <Icon name="question" />
         </button>
@@ -312,7 +348,7 @@
       {#if meta?.root && !metaError}
         <TabBar
           tabs={tabState.tabs}
-          active={repo}
+          active={settingsOpen ? null : repo}
           {rootName}
           onactivate={navigate}
           onclose={closeRepoTab}
@@ -327,6 +363,8 @@
         <h1>Legit could not start</h1>
         <p role="alert">{metaError}</p>
       </main>
+    {:else if meta && settingsOpen}
+      <SettingsPage {meta} onclose={closeSettings} onchangeworkspace={() => (dialog = 'workspace')} onshortcuts={() => (dialog = 'help')} />
     {:else if meta && !meta.root}
       <main class="first-run" id="main">
         <h1>Choose your workspace folder</h1>
@@ -362,7 +400,7 @@
         />
       {/if}
     {/if}
-    <footer class="copyright">{COPYRIGHT}</footer>
+    <footer class="copyright">{meta ? `Legit ${meta.version} · ` : ''}{COPYRIGHT}</footer>
   </div>
 {/if}
 
