@@ -1810,7 +1810,7 @@ dependencies = [
 
 [[package]]
 name = "legit"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "getrandom 0.4.3",
  "tauri",
