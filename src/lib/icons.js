@@ -30,11 +30,13 @@ import magnifyingGlass from '@phosphor-icons/core/regular/magnifying-glass.svg?r
 import appWindow from '@phosphor-icons/core/regular/app-window.svg?raw';
 import clockCounterClockwise from '@phosphor-icons/core/regular/clock-counter-clockwise.svg?raw';
 import eraser from '@phosphor-icons/core/regular/eraser.svg?raw';
+import downloadSimple from '@phosphor-icons/core/regular/download-simple.svg?raw';
 import x from '@phosphor-icons/core/regular/x.svg?raw';
 
 export const icons = {
   'app-window': appWindow,
   'clock-counter-clockwise': clockCounterClockwise,
+  'download-simple': downloadSimple,
   eraser,
   x,
   'arrow-clockwise': arrowClockwise,

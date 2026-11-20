@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderFromUrl, protocolOf, toHttps, toSsh } from '../src/lib/remote.js';
+import { cloneUrlFromQuery, folderFromUrl, protocolOf, toHttps, toSsh } from '../src/lib/remote.js';
 
 describe('remote URL helpers', () => {
   it('detects the protocol', () => {
@@ -24,5 +24,30 @@ describe('remote URL helpers', () => {
     expect(folderFromUrl('git@github.com:team/my-app.git')).toBe('my-app');
     expect(folderFromUrl('https://github.com/team/.git')).toBe('');
     expect(folderFromUrl('')).toBe('');
+  });
+});
+
+describe('cloneUrlFromQuery', () => {
+  const allowed = ['https', 'ssh'];
+
+  it('accepts https and ssh URLs, trimmed', () => {
+    expect(cloneUrlFromQuery('  https://git.example.com/team/app.git ', allowed)).toBe('https://git.example.com/team/app.git');
+    expect(cloneUrlFromQuery('git@git.example.com:team/app.git', allowed)).toBe('git@git.example.com:team/app.git');
+    expect(cloneUrlFromQuery('ssh://git@git.example.com:2222/team/app.git', allowed)).toBe('ssh://git@git.example.com:2222/team/app.git');
+  });
+
+  it('ignores plain search text and protocols that are not allowed', () => {
+    for (const text of ['', 'shop', 'team/api', 'git.example.com/team/app', 'file:///tmp/x.git', 'ext::sh -c x']) {
+      expect(cloneUrlFromQuery(text, allowed)).toBeNull();
+    }
+    expect(cloneUrlFromQuery('http://git.example.com/a.git', allowed)).toBeNull();
+    expect(cloneUrlFromQuery('http://git.example.com/a.git', ['https', 'http'])).toBe('http://git.example.com/a.git');
+    expect(cloneUrlFromQuery('git@git.example.com:team/app.git', ['https'])).toBeNull();
+  });
+
+  it('refuses credentials inside the URL and URLs with spaces', () => {
+    expect(cloneUrlFromQuery('https://user:token@git.example.com/a.git', allowed)).toBeNull();
+    expect(cloneUrlFromQuery('https://token@git.example.com/a.git', allowed)).toBeNull();
+    expect(cloneUrlFromQuery('https://git.example.com/a b.git', allowed)).toBeNull();
   });
 });
