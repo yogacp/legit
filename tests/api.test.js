@@ -114,7 +114,15 @@ describe('branches, log and stash', () => {
     expect(branches.find((b) => b.current).name).toBe('main');
 
     expect((await server.post('/api/branch', { name: '--detach' })).status).toBe(400);
-    expect((await server.post('/api/branch', { name: 'bad name' })).status).toBe(409);
+    for (const name of ['bad name', 'ends.lock', 'a..b', 'trailing/']) {
+      const res = await server.post('/api/branch', { name });
+      expect(res.status).toBe(400);
+      expect((await json(res)).error).toBe(`"${name}" is not a valid branch name`);
+    }
+    const taken = await server.post('/api/branch', { name: 'feature/x' });
+    expect(taken.status).toBe(409);
+    expect((await json(taken)).error).toMatch(/already exists/);
+    expect(sh(repo, 'branch', '--show-current').trim()).toBe('main');
     expect((await server.post('/api/checkout', { branch: 'ghost' })).status).toBe(404);
     expect((await server.post('/api/checkout', { branch: '-f' })).status).toBe(400);
   });

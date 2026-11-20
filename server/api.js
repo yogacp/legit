@@ -38,6 +38,12 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
 
   const hasCommits = async () => (await run(['rev-parse', '--verify', '--quiet', 'HEAD'], { ok: [0, 1] })).code === 0;
   const branchRef = (name) => `refs/heads/${safeBranchName(name)}`;
+  async function checkRefName(kind, name) {
+    safeBranchName(name);
+    const valid = await run(['check-ref-format', `refs/${kind}/${name}`], { ok: [0, 1] });
+    if (valid.code !== 0) throw new HttpError(400, `"${name}" is not a valid ${kind === 'tags' ? 'tag' : 'branch'} name`);
+    return name;
+  }
   const currentBranch = async () => {
     const head = await run(['symbolic-ref', '-q', '--short', 'HEAD'], { ok: [0, 1] });
     return head.code === 0 ? head.stdout.trim() : null;
@@ -95,7 +101,7 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     return { ok: true, note };
   }
 
-  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, currentBranch, resolveCommit, parentsOf, baseOf, switchBranch, runner, protocols };
+  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, parentsOf, baseOf, switchBranch, runner, protocols };
 
   return {
     'GET /api/status': async () => {
@@ -176,9 +182,8 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
 
     'POST /api/branch': ({ body }) =>
       exclusive(async () => {
-        const ref = branchRef(body.name);
-        await run(['check-ref-format', ref]);
-        await run(['switch', '-c', body.name]);
+        const name = await checkRefName('heads', body.name);
+        await run(['switch', '-c', name]);
         return { ok: true };
       }),
 
