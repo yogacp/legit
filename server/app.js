@@ -12,7 +12,7 @@ import { HttpError, one } from './validate.js';
 import { createWorkspace } from './workspace.js';
 import { createRootManager } from './workspace-root.js';
 
-const VERSION = '0.4.0';
+const VERSION = '1.0.0';
 const REPO_ROUTE_KEYS = new Set(Object.keys(createRoutes('.')));
 
 const MIME = {
