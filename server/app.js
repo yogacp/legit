@@ -71,9 +71,10 @@ export function createApp({
   log = defaultLog,
   cloneProtocols = DEFAULT_PROTOCOLS,
   cloneTimeoutMs,
+  sharedPlaces = null,
 }) {
   let workspace = workspaceRoot ? createWorkspace(workspaceRoot) : null;
-  const rootManager = createRootManager({ home, locked: rootLocked, envFile });
+  const rootManager = createRootManager({ home, locked: rootLocked, envFile, sharedPlaces });
   const requireWorkspace = () => {
     if (!workspace) throw new HttpError(409, 'Choose a workspace folder first');
     return workspace;
