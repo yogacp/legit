@@ -286,8 +286,9 @@
   .search input:focus-visible {
     outline-offset: -3px;
   }
+  /* flex-basis auto, not 0: the system WebKit of the macOS app sizes this dialog from its content and would collapse a 0 basis */
   .list {
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 0;
     padding: 6px 8px 8px;
     overflow-y: auto;
@@ -370,7 +371,7 @@
     color: var(--ink);
   }
   .clone-body {
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 0;
     padding: 20px 24px 24px;
     overflow-y: auto;
