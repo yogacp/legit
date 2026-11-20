@@ -400,6 +400,8 @@
     openRepos={tabState.tabs.map((t) => t.repo)}
     {recent}
     {rootName}
+    root={meta?.root}
+    protocols={meta?.protocols}
     onchoose={chooseFromPicker}
     onclearrecent={clearRecent}
     onclose={closePicker}
