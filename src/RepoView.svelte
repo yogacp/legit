@@ -14,7 +14,6 @@
 
   const PANELS = [
     ['files', 'Files'],
-    ['branches', 'Branches'],
     ['commits', 'Commits'],
     ['stashes', 'Stash'],
   ];
@@ -30,12 +29,11 @@
   };
   const HINTS = {
     files: [['space', 'stage / unstage'], ['a', 'stage all'], ['d', 'discard'], ['c', 'commit message']],
-    branches: [['space', 'checkout'], ['n', 'new branch']],
     commits: [],
     stashes: [['n', 'stash changes'], ['g', 'pop'], ['d', 'drop']],
   };
-  const GLOBAL_HINTS = [['1-4', 'panels'], ['h', 'history'], ['r', 'refresh'], ['?', 'help']];
-  const HISTORY_HINTS = [['j / k', 'move'], ['.', 'actions'], ['Enter', 'files'], ['w', 'working copy'], ['r', 'refresh'], ['?', 'help']];
+  const GLOBAL_HINTS = [['1-3', 'panels'], ['b', 'branches'], ['h', 'history'], ['r', 'refresh'], ['?', 'help']];
+  const HISTORY_HINTS = [['j / k', 'move'], ['.', 'actions'], ['Enter', 'files'], ['b', 'branches'], ['w', 'working copy'], ['r', 'refresh'], ['?', 'help']];
   const ACTIVE_OPERATIONS = ['merge', 'rebase', 'cherry-pick', 'revert'];
   const HUNK_ACTIONS = {
     unstaged: [
@@ -55,7 +53,7 @@
   let stashes = $state([]);
   let panel = $state('files');
   let view = $state('files');
-  let cursor = $state({ files: 0, branches: 0, commits: 0, stashes: 0 });
+  let cursor = $state({ files: 0, commits: 0, stashes: 0 });
   let diff = $state({ title: '', sub: '', text: '', truncated: false, hunks: [], path: null, area: null, loading: false, error: '' });
   let message = $state('');
   let busy = $state(false);
@@ -64,6 +62,7 @@
   let messageField = $state();
   let mode = $state('working');
   let historyView = $state();
+  let branchSwitcher = $state();
   let switchDialog = $state(null);
   let switchMessageField = $state();
   let switchReturnFocus = null;
@@ -86,7 +85,6 @@
       file,
     })),
   ]);
-  const branchItems = $derived(branches.map((b) => ({ ...b, key: b.name })));
   const commitItems = $derived(commits.map((c) => ({ ...c, key: c.hash })));
   const stashItems = $derived(stashes.map((s) => ({ ...s, key: s.ref })));
   const canCommit = $derived(staged.length > 0 && message.trim() !== '' && !busy);
@@ -105,10 +103,6 @@
           load: () => api.diff(item.file.path, item.area),
         }
       );
-    }
-    if (panel === 'branches') {
-      const branch = branches[cursor.branches];
-      return branch && { title: branch.name, sub: 'branch tip', load: () => api.commitDiff(branch.short) };
     }
     if (panel === 'commits') {
       const commit = commits[cursor.commits];
@@ -158,7 +152,6 @@
       loadError = '';
       onstatus?.(status);
       cursor.files = Math.min(cursor.files, Math.max(fileItems.length - 1, 0));
-      cursor.branches = Math.min(cursor.branches, Math.max(branches.length - 1, 0));
       cursor.commits = Math.min(cursor.commits, Math.max(commits.length - 1, 0));
       cursor.stashes = Math.min(cursor.stashes, Math.max(stashes.length - 1, 0));
     } catch (error) {
@@ -219,11 +212,6 @@
     }, 'Committed');
   }
 
-  function checkout(item) {
-    if (!item || item.current) return;
-    switchBranch({ name: item.name, remote: false, local: item.name });
-  }
-
   // The server refuses a dirty tree with code "dirty"; the dialog then asks how to save the changes
   async function switchBranch(target, prepare, message) {
     if (busy) return;
@@ -277,17 +265,23 @@
     return file.index !== '.' ? file.index : file.worktree;
   }
 
-  function newBranch() {
-    dialog = {
-      type: 'prompt',
-      title: 'New branch',
-      label: 'Branch name',
-      placeholder: 'feature/short-name',
-      value: '',
-      required: true,
-      submitLabel: 'Create branch',
-      onsubmit: (name) => act(() => api.createBranch(name), `Created ${name}`),
-    };
+  // Without a name (empty search in the branch menu) ask for one first
+  async function createBranch(name) {
+    if (!name) {
+      dialog = {
+        type: 'prompt',
+        title: 'New branch',
+        label: 'Branch name',
+        placeholder: 'feature/short-name',
+        value: '',
+        required: true,
+        submitLabel: 'Create branch',
+        onsubmit: createBranch,
+      };
+      return;
+    }
+    await act(() => api.createBranch(name), `Created and switched to ${name}`);
+    if (mode === 'history') historyView?.refresh();
   }
 
   function stashPush() {
@@ -338,6 +332,7 @@
     if (event.key === 'r') refreshAll();
     else if (event.key === 'h' && mode !== 'history') switchMode('history');
     else if (event.key === 'w' && mode !== 'working') switchMode('working');
+    else if (event.key === 'b' && !switchBlocked) branchSwitcher?.openMenu();
     else if (mode !== 'working') return;
     else if (index >= 0 && index < PANELS.length) focusPanel(PANELS[index][0]);
     else if (event.key === 'c') messageField?.focus();
@@ -448,7 +443,15 @@
           <button type="button" class="mode-btn" aria-pressed={mode === 'working'} aria-keyshortcuts="w" onclick={() => switchMode('working')}>Working copy</button>
           <button type="button" class="mode-btn" aria-pressed={mode === 'history'} aria-keyshortcuts="h" onclick={() => switchMode('history')}>History</button>
         </div>
-        <BranchSwitcher branch={status?.branch} local={branches} loadRemotes={api.remotes} disabledReason={switchBlocked} onswitch={(target) => switchBranch(target)} />
+        <BranchSwitcher
+          bind:this={branchSwitcher}
+          branch={status?.branch}
+          local={branches}
+          loadRemotes={api.remotes}
+          disabledReason={switchBlocked}
+          onswitch={(target) => switchBranch(target)}
+          oncreate={createBranch}
+        />
       </div>
       <SyncBar repoApi={api} {status} onchanged={refreshAll} onnotice={say} {onunauthorized} />
     </div>
@@ -522,42 +525,6 @@
             <span class="st st-{letter === '?' ? 'untracked' : letter}" aria-hidden="true">{letter}</span>
             <span class="path" title={item.file.path}><span class="dir">{dir}</span><span class="name">{name}</span></span>
             <span class="sr-only">{STATUS_NAMES[letter] ?? letter}{item.area === 'untracked' ? '' : `, ${item.area}`}</span>
-          {/snippet}
-        </Panel>
-
-        <Panel
-          id="branches"
-          title="Branches"
-          items={branchItems}
-          cursor={cursor.branches}
-          empty={ready ? 'No branches yet.' : 'Loading…'}
-          onmove={(i) => (cursor.branches = i)}
-          onactivate={checkout}
-          onfocus={onPanelFocus}
-          keys={{ ' ': checkout, Enter: checkout, n: newBranch }}
-        >
-          {#snippet actions()}
-            <button
-              class="icon-btn"
-              type="button"
-              disabled={!branchItems[cursor.branches] || branchItems[cursor.branches].current || busy}
-              onclick={() => checkout(branchItems[cursor.branches])}
-              aria-label="Check out selected branch"
-              aria-keyshortcuts="Space"
-              title="Checkout (space)"
-            >
-              <Icon name="check" />
-            </button>
-            <button class="icon-btn" type="button" disabled={busy} onclick={newBranch} aria-label="New branch" aria-keyshortcuts="n" title="New branch (n)">
-              <Icon name="plus" />
-            </button>
-          {/snippet}
-          {#snippet row(item)}
-            <span class="current-mark" aria-hidden="true">{#if item.current}<Icon name="check" size={14} />{/if}</span>
-            <code class="branch" class:is-current={item.current}>{item.name}</code>
-            {#if item.track}<span class="track">{item.track}</span>{/if}
-            <span class="when">{item.date}</span>
-            {#if item.current}<span class="sr-only">current branch</span>{/if}
           {/snippet}
         </Panel>
 
@@ -831,7 +798,7 @@
   }
   .side {
     display: grid;
-    grid-template-rows: minmax(0, 4fr) minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-rows: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 2fr);
     gap: 12px;
     min-height: 0;
   }
@@ -927,33 +894,9 @@
   .name {
     color: var(--ink);
   }
-  .current-mark {
-    display: inline-flex;
-    flex: none;
-    width: 14px;
-    color: var(--ink);
-  }
-  .branch {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--body);
-    font-size: 13px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .branch.is-current {
-    color: var(--ink);
-    font-weight: 500;
-  }
-  .track,
-  .when,
   .meta {
     color: var(--muted);
     font-size: 12px;
-  }
-  .when {
-    margin-left: auto;
-    flex: none;
   }
   .hash {
     flex: none;
@@ -1098,7 +1041,6 @@
       height: 100%;
     }
     .repo-view[data-view='files'] .side :global([data-panel='files']),
-    .repo-view[data-view='branches'] .side :global([data-panel='branches']),
     .repo-view[data-view='commits'] .side :global([data-panel='commits']),
     .repo-view[data-view='stashes'] .side :global([data-panel='stashes']) {
       display: flex;
