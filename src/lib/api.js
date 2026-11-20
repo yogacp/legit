@@ -4,10 +4,11 @@ const TOKEN_HEADER = 'x-legit-token';
 let token = null;
 
 export class ApiError extends Error {
-  constructor(message, status, requestId) {
+  constructor(message, status, requestId, details = null) {
     super(message);
     this.status = status;
     this.requestId = requestId;
+    this.details = details;
   }
 }
 
@@ -44,7 +45,7 @@ async function request(method, path, params, body) {
     payload = null;
   }
   if (!response.ok) {
-    throw new ApiError(payload?.error ?? `Request failed (${response.status})`, response.status, payload?.requestId);
+    throw new ApiError(payload?.error ?? `Request failed (${response.status})`, response.status, payload?.requestId, payload);
   }
   return payload;
 }
@@ -102,7 +103,7 @@ export function repoApi(repo) {
     unstage: (paths) => post('/api/unstage', { paths }, r),
     discard: (paths, untracked) => post('/api/discard', { paths, untracked, confirm: true }, r),
     commit: (message) => post('/api/commit', { message }, r),
-    checkout: (branch) => post('/api/checkout', { branch }, r),
+    checkout: (branch, prepare, message) => post('/api/checkout', { branch, prepare, message }, r),
     createBranch: (name) => post('/api/branch', { name }, r),
     stashPush: (message) => post('/api/stash/push', { message }, r),
     stashPop: (ref) => post('/api/stash/pop', { ref }, r),
@@ -121,7 +122,7 @@ export function repoApi(repo) {
     resolve: (path, side) => post('/api/resolve', { path, side }, r),
     hunk: (body) => post('/api/hunk', body, r),
     reverse: (body) => post('/api/commit/reverse', body, r),
-    checkoutRemote: (name) => post('/api/remote-branch/checkout', { name }, r),
+    checkoutRemote: (name, prepare, message) => post('/api/remote-branch/checkout', { name, prepare, message }, r),
     sync: (body) => post('/api/sync', body, r),
     rebasePlan: (base) => get('/api/rebase/plan', { ...r, base }),
     rebase: (base, steps) => post('/api/rebase', { base, steps, confirm: true }, r),

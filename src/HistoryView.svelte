@@ -8,9 +8,10 @@
   import Panel from './Panel.svelte';
   import RebaseEditor from './RebaseEditor.svelte';
   import { errorText } from './lib/api.js';
+  import { localNameOf } from './lib/branch-filter.js';
   import { layoutGraph } from './lib/graph.js';
 
-  let { repoApi, status, branches, onchanged, onnotice, onunauthorized } = $props();
+  let { repoApi, status, branches, onchanged, onnotice, onswitch, onunauthorized } = $props();
 
   const PAGE = 300;
   const STATUS_NAMES = { A: 'added', M: 'modified', D: 'deleted', R: 'renamed', C: 'copied', T: 'type changed' };
@@ -446,7 +447,7 @@
               disabled={busy}
               aria-label="Check out {b.name} as a local branch"
               title="Check out as a local branch"
-              onclick={() => run(() => repoApi.checkoutRemote(b.name), `Checked out ${b.name}`)}>Checkout</button
+              onclick={() => onswitch({ name: b.name, remote: true, local: localNameOf(b) })}>Checkout</button
             >
           </li>
         {:else}
