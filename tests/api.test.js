@@ -148,6 +148,16 @@ describe('branches, log and stash', () => {
     expect(await json(await server.get('/api/stashes'))).toEqual([]);
   });
 
+  it('removes stashed untracked files from the working tree, and pop brings them back', async () => {
+    write(repo, 'a.txt', 'edited\n');
+    write(repo, 'dir/new.txt', 'untracked\n');
+    expect((await server.post('/api/stash/push', { message: 'with untracked' })).status).toBe(200);
+    expect(sh(repo, 'status', '--porcelain', '--untracked-files=all').trim()).toBe('');
+
+    expect((await server.post('/api/stash/pop', { ref: 'stash@{0}' })).status).toBe(200);
+    expect(sh(repo, 'status', '--porcelain', '--untracked-files=all').split('\n').filter(Boolean).sort()).toEqual([' M a.txt', '?? dir/new.txt']);
+  });
+
   it('refuses to stash a clean tree', async () => {
     expect((await server.post('/api/stash/push', {})).status).toBe(409);
   });
