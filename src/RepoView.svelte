@@ -10,7 +10,7 @@
   import SyncBar from './SyncBar.svelte';
   import { errorText, repoApi } from './lib/api.js';
 
-  let { repo, onstatus, onunauthorized, onclose, ondoctor } = $props();
+  let { repo, initialMode = 'working', initialDraft = '', onstatus, ontabstate, onunauthorized, onclose, ondoctor } = $props();
 
   const PANELS = [
     ['files', 'Files'],
@@ -55,12 +55,13 @@
   let view = $state('files');
   let cursor = $state({ files: 0, commits: 0, stashes: 0 });
   let diff = $state({ title: '', sub: '', text: '', truncated: false, hunks: [], path: null, area: null, loading: false, error: '' });
-  let message = $state('');
+  // A tab remounts this view; the draft and the view choice come back from the tab
+  let message = $state(untrack(() => initialDraft));
   let busy = $state(false);
   let notice = $state({ kind: 'ok', text: '' });
   let dialog = $state(null);
   let messageField = $state();
-  let mode = $state('working');
+  let mode = $state(untrack(() => initialMode));
   let historyView = $state();
   let branchSwitcher = $state();
   let switchDialog = $state(null);
@@ -416,11 +417,20 @@
     return slash < 0 ? ['', path] : [path.slice(0, slash + 1), path.slice(slash + 1)];
   }
 
+  // Report under the repository this view was created for: during a tab switch the prop may already name the next one
+  const ownRepo = untrack(() => repo);
+  $effect(() => {
+    const state = { mode, draft: message };
+    untrack(() => ontabstate?.(ownRepo, state));
+  });
+
   onMount(async () => {
     await refresh();
     ready = true;
     await tick();
-    document.getElementById('list-files')?.focus();
+    // Someone working the tab bar with the keyboard keeps their place there
+    if (document.activeElement?.closest('[role="tablist"]')) return;
+    document.getElementById(mode === 'history' ? 'list-history' : 'list-files')?.focus();
   });
 </script>
 

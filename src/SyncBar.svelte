@@ -22,7 +22,7 @@
 
   const branch = $derived(status?.branch && status.branch !== '(detached)' ? status.branch : null);
   const running = $derived(job.status === 'running');
-  const busyElsewhere = $derived(running && !job.here ? `Waiting for a ${job.kind} in another window` : '');
+  const busyElsewhere = $derived(running && !job.here ? `Waiting for a ${job.kind} in another tab or window` : '');
   const canForce = $derived(Boolean(branch) && !PROTECTED.has(branch));
 
   async function poll() {
