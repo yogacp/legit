@@ -6,6 +6,7 @@ import { rebaseRoutes } from './rebase.js';
 import { parseBranches, parseLog, parseStash, parseStatus } from './parse.js';
 import { cap, withHunks, workingDiffArgs } from './patch.js';
 import { syncRoutes } from './sync.js';
+import { realOrNull, worktreeRoutes } from './worktree.js';
 import { HttpError, one, requireConfirm, safeBranchName, safeHash, safePath, safeStash } from './validate.js';
 
 const SWITCH_PREPARE = ['stash', 'commit'];
@@ -25,7 +26,7 @@ function pathList(body) {
   return paths.map(safePath);
 }
 
-export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh'] } = {}) {
+export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh'], workspace = null } = {}) {
   const run = (args, options) => git(repo, args, options);
   const out = async (args, options) => (await run(args, options)).stdout;
 
@@ -95,13 +96,19 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     try {
       await run(switchArgs);
     } catch (error) {
+      const used = /(?:already used by worktree|already checked out) at '(.+)'/.exec(error.message ?? '');
+      if (used) {
+        const real = realOrNull(used[1]);
+        const worktree = real && workspace ? workspace.nameFor(real) : null;
+        throw new HttpError(409, `${target} is checked out in another worktree.${note ? ` ${note}.` : ''}`, { code: 'worktree', worktree });
+      }
       if (note) throw new HttpError(error.status ?? 409, `${error.message} ${note}.`);
       throw error;
     }
     return { ok: true, note };
   }
 
-  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, parentsOf, baseOf, switchBranch, runner, protocols };
+  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, parentsOf, baseOf, switchBranch, runner, protocols, workspace };
 
   return {
     'GET /api/status': async () => {
@@ -227,5 +234,6 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     ...actionRoutes(ctx),
     ...syncRoutes(ctx),
     ...rebaseRoutes(ctx),
+    ...worktreeRoutes(ctx),
   };
 }

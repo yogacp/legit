@@ -156,6 +156,33 @@ export function parseCommitMeta(raw) {
   };
 }
 
+// git worktree list --porcelain: "key value" fields, an empty field ends each worktree
+export function parseWorktrees(raw, separator = '\0') {
+  const list = [];
+  let current = null;
+  for (const field of raw.split(separator)) {
+    if (field === '') {
+      current = null;
+      continue;
+    }
+    const space = field.indexOf(' ');
+    const key = space < 0 ? field : field.slice(0, space);
+    const value = space < 0 ? null : field.slice(space + 1);
+    if (key === 'worktree') {
+      current = { path: value, head: null, branch: null, detached: false, bare: false, locked: null, prunable: null };
+      list.push(current);
+    } else if (!current) {
+      continue;
+    } else if (key === 'HEAD') current.head = value;
+    else if (key === 'branch') current.branch = value?.replace(/^refs\/heads\//, '') ?? null;
+    else if (key === 'detached') current.detached = true;
+    else if (key === 'bare') current.bare = true;
+    else if (key === 'locked') current.locked = value ?? '';
+    else if (key === 'prunable') current.prunable = value ?? '';
+  }
+  return list;
+}
+
 export function parseStash(raw) {
   return raw
     .split('\n')
