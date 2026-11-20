@@ -11,7 +11,7 @@ import { HttpError, one, requireConfirm, safeBranchName, safeHash, safePath, saf
 const SWITCH_PREPARE = ['stash', 'commit'];
 const BLOCKING_OPERATIONS = ['merge', 'rebase', 'cherry-pick', 'revert'];
 // With literal pathspecs, git's internal ":/" clean after "stash -u" matches nothing and leaves untracked files behind.
-// Safe here: this stash takes no paths.
+// Safe for every stash push here: none of them takes paths.
 const STASH_ENV = { GIT_LITERAL_PATHSPECS: '0' };
 const LOG_FORMAT = '--format=%H%x1f%h%x1f%an%x1f%ar%x1f%D%x1f%s%x1e';
 const BRANCH_FORMAT =
@@ -186,7 +186,7 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
       exclusive(async () => {
         const message = typeof body.message === 'string' ? body.message.trim().slice(0, 200) : '';
         const args = ['stash', 'push', '--include-untracked', ...(message ? ['-m', message] : [])];
-        const result = await out(args);
+        const result = await out(args, { env: STASH_ENV });
         if (/No local changes to save/.test(result)) throw new HttpError(409, 'No local changes to save');
         return { ok: true };
       }),
