@@ -81,8 +81,6 @@ export const api = {
   cloneStatus: () => get('/api/clone'),
   clone: (url, folder) => post('/api/clone', { url, folder }),
   cancelClone: () => post('/api/clone/cancel'),
-  job: () => get('/api/job'),
-  cancelJob: () => post('/api/job/cancel'),
   folders: (path) => get('/api/fs/dirs', path ? { path } : undefined),
   folderSuggestions: () => get('/api/fs/suggestions'),
   createFolder: (parent, name) => post('/api/fs/mkdir', { parent, name }),
@@ -124,9 +122,35 @@ export function repoApi(repo) {
     reverse: (body) => post('/api/commit/reverse', body, r),
     checkoutRemote: (name, prepare, message) => post('/api/remote-branch/checkout', { name, prepare, message }, r),
     sync: (body) => post('/api/sync', body, r),
+    syncJob: () => get('/api/sync/job', r),
+    cancelSync: () => post('/api/sync/cancel', {}, r),
     rebasePlan: (base) => get('/api/rebase/plan', { ...r, base }),
     rebase: (base, steps) => post('/api/rebase', { base, steps, confirm: true }, r),
   };
+}
+
+// The token travels in the link because a window opened without an opener gets no copy of sessionStorage;
+// the new page removes it from the address bar on load, like the link npm start prints
+export function repoWindowUrl(origin, repo, sessionToken) {
+  const url = new URL('/', origin);
+  url.searchParams.set('repo', repo);
+  if (sessionToken) url.searchParams.set('t', sessionToken);
+  return url.href;
+}
+
+// Returns false when the browser blocked the window
+export function openRepoWindow(repo) {
+  const features = [
+    'popup',
+    `width=${window.outerWidth}`,
+    `height=${window.outerHeight}`,
+    `left=${window.screenX + 32}`,
+    `top=${window.screenY + 32}`,
+  ].join(',');
+  const opened = window.open(repoWindowUrl(window.location.origin, repo, token), '_blank', features);
+  if (!opened) return false;
+  opened.opener = null;
+  return true;
 }
 
 export function errorText(error) {
