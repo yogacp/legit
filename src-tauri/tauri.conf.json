@@ -1,0 +1,58 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Legit",
+  "version": "0.4.0",
+  "identifier": "io.github.yogacp.legit",
+  "build": {
+    "frontendDist": "ui",
+    "beforeBuildCommand": {
+      "script": "npm run build && node scripts/fetch-node.js",
+      "cwd": ".."
+    },
+    "beforeDevCommand": {
+      "script": "npm run build && node scripts/fetch-node.js",
+      "cwd": ".."
+    }
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self'; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "dmg",
+      "nsis",
+      "msi",
+      "deb",
+      "appimage"
+    ],
+    "category": "DeveloperTool",
+    "shortDescription": "A local interface for git",
+    "copyright": "Copyright © 2026 Legit contributors All rights reserved.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "externalBin": [
+      "binaries/node"
+    ],
+    "resources": {
+      "../server/": "app/server/",
+      "../dist/": "app/dist/",
+      "../scripts/rebase-editor.js": "app/scripts/rebase-editor.js",
+      "../package.json": "app/package.json"
+    },
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0",
+      "entitlements": "Entitlements.plist"
+    }
+  }
+}

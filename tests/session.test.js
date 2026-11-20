@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -56,10 +56,10 @@ function freePort() {
   });
 }
 
-function startProcess(port, root) {
+function startProcess(port, root, extraEnv = {}) {
   const child = spawn(process.execPath, ['server/index.js'], {
     cwd: PROJECT_DIR,
-    env: { ...process.env, PORT: String(port), LEGIT_ROOT: root, LEGIT_TOKEN: '', NO_COLOR: '1' },
+    env: { ...process.env, PORT: String(port), LEGIT_ROOT: root, LEGIT_TOKEN: '', NO_COLOR: '1', ...extraEnv },
   });
   let stdout = '';
   let stderr = '';
@@ -122,5 +122,54 @@ describe('npm start when Legit is already running', () => {
       rmSync(path, { force: true });
       await new Promise((resolve) => other.close(resolve));
     }
+  }, 30_000);
+});
+
+describe('running inside the desktop app', () => {
+  const children = [];
+  afterEach(() => {
+    for (const c of children.splice(0)) c.child.kill('SIGTERM');
+  });
+
+  it('keeps .env and the session file in LEGIT_DATA_DIR, creating the folder', async () => {
+    const dataDir = join(mkdtempSync(join(tmpdir(), 'legit-data-')), 'nested', 'app');
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', "const c = await import('./server/config.js'); console.log(JSON.stringify([c.ENV_FILE, c.DATA_DIR]))"], {
+      cwd: PROJECT_DIR,
+      encoding: 'utf8',
+      env: { ...process.env, LEGIT_DATA_DIR: dataDir },
+    });
+    expect(JSON.parse(out)).toEqual([join(dataDir, '.env'), dataDir]);
+
+    const port = await freePort();
+    const run = startProcess(port, makeRoot(), { LEGIT_DATA_DIR: dataDir });
+    children.push(run);
+    await run.waitFor('Legit is running');
+    expect(existsSync(join(dataDir, '.legit', `session-${port}.json`))).toBe(true);
+    expect(existsSync(sessionPath(PROJECT_DIR, port))).toBe(false);
+  }, 30_000);
+
+  it('uses the project folder when LEGIT_DATA_DIR is not set', () => {
+    const env = { ...process.env };
+    delete env.LEGIT_DATA_DIR;
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', "const c = await import('./server/config.js'); console.log(c.ENV_FILE)"], { cwd: PROJECT_DIR, encoding: 'utf8', env });
+    expect(out.trim()).toBe(join(PROJECT_DIR, '.env'));
+  });
+
+  it('stops cleanly when the app closes its stdin, and only when asked to', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'legit-data-'));
+    const port = await freePort();
+    const run = startProcess(port, makeRoot(), { LEGIT_DATA_DIR: dataDir, LEGIT_EXIT_WITH_STDIN: '1' });
+    children.push(run);
+    await run.waitFor('Legit is running');
+    run.child.stdin.end();
+    expect(await run.exited).toBe(0);
+    expect(existsSync(join(dataDir, '.legit', `session-${port}.json`))).toBe(false);
+
+    const other = startProcess(await freePort(), makeRoot(), { LEGIT_DATA_DIR: dataDir });
+    children.push(other);
+    await other.waitFor('Legit is running');
+    other.child.stdin.end();
+    const stillRunning = await Promise.race([other.exited.then(() => false), new Promise((r) => setTimeout(() => r(true), 1500))]);
+    expect(stillRunning).toBe(true);
   }, 30_000);
 });
