@@ -34,7 +34,7 @@
       'Repositories',
       [
         ['j / k, ↑ / ↓', 'Move in the list'],
-        ['Enter / Space', 'Open the repository'],
+        ['Enter / Space', 'Open the repository in a new tab (or go to its tab)'],
         ['Shift Enter', 'Open the repository in a new window'],
         ['Shift F10', 'Open the actions menu (or right-click a repository)'],
         ['c', 'Go to the clone form'],
