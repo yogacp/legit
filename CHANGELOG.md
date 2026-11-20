@@ -2,6 +2,21 @@
 
 All notable changes to Legit. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.1.0] - 2026-11-20
+
+### Changed
+
+- The workspace can now be any folder you can write to, also outside your home folder, for example `/mnt/data/Code`, `/var/www`, `/srv`, `/opt`, `/data` or `D:\Code`. The folder picker goes up to the top of the disk, and it suggests the shared places that exist on your computer: `/srv`, `/var/www`, `/opt`, `/data`, the disks under `/mnt` and `/media`, `/Volumes` on macOS and other drives on Windows.
+- Still refused, with the reason shown in the picker: your home folder itself, the top of a disk (`/`, `C:\`), and operating system folders such as `/etc`, `/usr`, `/var` itself, macOS `/System` and `/Library`, `C:\Windows` and `C:\Program Files`. The checks follow symlinks to the real folder.
+
+### Upgrading
+
+- Nothing to do: your current workspace stays. To move it to a folder outside your home folder, use **Change** next to the folder name on the Repositories screen.
+
+### Known limitations
+
+- Same as 1.0.0: the installers are not notarized or code-signed, there is no auto-update yet, and the Windows and Linux installers are built on those systems.
+
 ## [1.0.0] - 2026-11-20
 
 The first stable release of Legit: a local interface for git in the spirit of lazygit. Run it as a desktop app on macOS, Windows or Linux, or from source in your browser. It does not need the lazygit CLI; it runs `git` directly.
@@ -51,4 +66,5 @@ The first stable release of Legit: a local interface for git in the spirit of la
 - Settings are now `LEGIT_*`; the old `LAZYGIT_UI_*` names are still read.
 - The desktop app keeps its own workspace setting, separate from the `.env` of a source checkout.
 
+[1.1.0]: https://gitlab.example.com/yogacp/legit-app/-/releases/v1.1.0
 [1.0.0]: https://gitlab.example.com/yogacp/legit-app/-/releases/v1.0.0
