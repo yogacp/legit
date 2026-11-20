@@ -8,9 +8,11 @@
   import Icon from './Icon.svelte';
   import Panel from './Panel.svelte';
   import SyncBar from './SyncBar.svelte';
+  import WorktreeDialog from './WorktreeDialog.svelte';
+  import WorktreesView from './WorktreesView.svelte';
   import { errorText, repoApi } from './lib/api.js';
 
-  let { repo, initialMode = 'working', initialDraft = '', onstatus, ontabstate, onunauthorized, onclose, ondoctor } = $props();
+  let { repo, initialMode = 'working', initialDraft = '', onstatus, ontabstate, onunauthorized, onclose, ondoctor, onopentab, onopenwindow, onclosetab } = $props();
 
   const PANELS = [
     ['files', 'Files'],
@@ -34,6 +36,8 @@
   };
   const GLOBAL_HINTS = [['1-3', 'panels'], ['b', 'branches'], ['h', 'history'], ['r', 'refresh'], ['?', 'help']];
   const HISTORY_HINTS = [['j / k', 'move'], ['.', 'actions'], ['Enter', 'files'], ['b', 'branches'], ['w', 'working copy'], ['r', 'refresh'], ['?', 'help']];
+  const WORKTREE_HINTS = [['b', 'branches'], ['h', 'history'], ['w', 'working copy'], ['r', 'refresh'], ['?', 'help']];
+  const MODE_FOCUS = { working: 'list-files', history: 'list-history', worktrees: 'worktrees-title' };
   const ACTIVE_OPERATIONS = ['merge', 'rebase', 'cherry-pick', 'revert'];
   const HUNK_ACTIONS = {
     unstaged: [
@@ -63,6 +67,9 @@
   let messageField = $state();
   let mode = $state(untrack(() => initialMode));
   let historyView = $state();
+  let worktreesView = $state();
+  let worktrees = $state([]);
+  let worktreeDialog = $state(null);
   let branchSwitcher = $state();
   let switchDialog = $state(null);
   let switchMessageField = $state();
@@ -93,7 +100,9 @@
   const pickedPaths = $derived([...new Set(fileItems.filter((item) => pickedKeys.includes(item.key)).map((item) => item.file.path))]);
   const canCommit = $derived((pickedPaths.length > 0 || staged.length > 0) && message.trim() !== '' && !busy);
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const hints = $derived(mode === 'history' ? HISTORY_HINTS : [...HINTS[panel], ...GLOBAL_HINTS]);
+  const hints = $derived(mode === 'history' ? HISTORY_HINTS : mode === 'worktrees' ? WORKTREE_HINTS : [...HINTS[panel], ...GLOBAL_HINTS]);
+  // The view is offered only once there is a second worktree; a tab left on it keeps it
+  const showWorktrees = $derived(worktrees.length > 1 || mode === 'worktrees');
   const selectedFile = $derived(fileItems[cursor.files]);
 
   const current = $derived.by(() => {
@@ -156,6 +165,7 @@
       ]);
       loadError = '';
       onstatus?.(status);
+      loadWorktrees();
       cursor.files = Math.min(cursor.files, Math.max(fileItems.length - 1, 0));
       pickedKeys = pickedKeys.filter((key) => fileItems.some((item) => item.key === key));
       cursor.commits = Math.min(cursor.commits, Math.max(commits.length - 1, 0));
@@ -165,6 +175,25 @@
       else if (!status) loadError = errorText(error);
       else say('error', errorText(error));
     }
+  }
+
+  // Never in the way of the rest of the view: a failed list only hides the Worktrees button
+  async function loadWorktrees() {
+    try {
+      worktrees = (await api.worktrees()).worktrees;
+    } catch {
+      worktrees = [];
+    }
+  }
+
+  function openWorktreeDialog(base = null) {
+    worktreeDialog = { base };
+  }
+
+  function worktreeCreated(name) {
+    worktreeDialog = null;
+    loadWorktrees();
+    onopentab?.(name);
   }
 
   async function act(work, success) {
@@ -234,6 +263,17 @@
       if (error.details?.code === 'dirty') {
         switchReturnFocus = document.activeElement;
         switchDialog = { target, step: 'choose', message: '', error: '' };
+      } else if (error.details?.code === 'worktree' && error.details.worktree) {
+        const { worktree } = error.details;
+        closeSwitchDialog();
+        dialog = {
+          type: 'confirm',
+          primary: true,
+          title: `${target.local} is in another worktree`,
+          text: `${error.message} A branch can be checked out in only one worktree at a time. Open that worktree in a new tab?`,
+          confirmLabel: 'Open worktree',
+          onconfirm: () => onopentab?.(worktree),
+        };
       }
       else if (switchDialog) switchDialog.error = errorText(error);
       else say('error', errorText(error));
@@ -351,12 +391,13 @@
   export function refreshAll() {
     refresh();
     if (mode === 'history') historyView?.refresh();
+    if (mode === 'worktrees') worktreesView?.refresh();
   }
 
   async function switchMode(next) {
     mode = next;
     await tick();
-    document.getElementById(next === 'history' ? 'list-history' : 'list-files')?.focus();
+    document.getElementById(MODE_FOCUS[next])?.focus();
   }
 
   function onHunk(action, hunk) {
@@ -437,7 +478,7 @@
     await tick();
     // Someone working the tab bar with the keyboard keeps their place there
     if (document.activeElement?.closest('[role="tablist"]')) return;
-    document.getElementById(mode === 'history' ? 'list-history' : 'list-files')?.focus();
+    document.getElementById(MODE_FOCUS[mode] ?? 'list-files')?.focus();
   });
 </script>
 
@@ -459,6 +500,11 @@
         <div class="modes" role="group" aria-label="Repository view">
           <button type="button" class="mode-btn" aria-pressed={mode === 'working'} aria-keyshortcuts="w" onclick={() => switchMode('working')}>Working copy</button>
           <button type="button" class="mode-btn" aria-pressed={mode === 'history'} aria-keyshortcuts="h" onclick={() => switchMode('history')}>History</button>
+          {#if showWorktrees}
+            <button type="button" class="mode-btn" aria-pressed={mode === 'worktrees'} onclick={() => switchMode('worktrees')}>
+              Worktrees <span class="mode-count">{worktrees.length}</span>
+            </button>
+          {/if}
         </div>
         <BranchSwitcher
           bind:this={branchSwitcher}
@@ -468,6 +514,7 @@
           disabledReason={switchBlocked}
           onswitch={(target) => switchBranch(target)}
           oncreate={createBranch}
+          onworktree={() => openWorktreeDialog()}
         />
       </div>
       <SyncBar repoApi={api} {status} onchanged={refreshAll} onnotice={say} {onunauthorized} />
@@ -478,7 +525,29 @@
     {/if}
 
     {#if mode === 'history'}
-      <HistoryView bind:this={historyView} repoApi={api} {status} {branches} onchanged={refresh} onnotice={say} onswitch={(target) => switchBranch(target)} {onunauthorized} />
+      <HistoryView
+        bind:this={historyView}
+        repoApi={api}
+        {status}
+        {branches}
+        onchanged={refresh}
+        onnotice={say}
+        onswitch={(target) => switchBranch(target)}
+        onworktree={(commit) => openWorktreeDialog({ hash: commit.hash, label: commit.hash.slice(0, 7) })}
+        {onunauthorized}
+      />
+    {:else if mode === 'worktrees'}
+      <WorktreesView
+        bind:this={worktreesView}
+        repoApi={api}
+        {onopentab}
+        {onopenwindow}
+        {onclosetab}
+        onadd={() => openWorktreeDialog()}
+        onnotice={say}
+        onchanged={loadWorktrees}
+        {onunauthorized}
+      />
     {:else}
     <nav class="tabs" aria-label="Views">
       {#each [...PANELS, ['diff', 'Diff']] as [id, label]}
@@ -677,7 +746,7 @@
       <p class="dialog-text">{dialog.text}</p>
       <div class="dialog-actions">
         <button class="btn" type="button" onclick={() => (dialog = null)}>Cancel</button>
-        <button class="btn danger" type="button" onclick={confirmDialog}>{dialog.confirmLabel}</button>
+        <button class="btn" class:danger={!dialog.primary} class:primary={dialog.primary} type="button" onclick={confirmDialog}>{dialog.confirmLabel}</button>
       </div>
     {:else}
       <form onsubmit={submitPrompt}>
@@ -701,6 +770,18 @@
       </form>
     {/if}
   </Dialog>
+{/if}
+
+{#if worktreeDialog}
+  <WorktreeDialog
+    repoApi={api}
+    branches={branches}
+    {worktrees}
+    base={worktreeDialog.base}
+    startLabel={status?.branch && status.branch !== '(detached)' ? status.branch : 'HEAD'}
+    onclose={() => (worktreeDialog = null)}
+    oncreated={worktreeCreated}
+  />
 {/if}
 
 {#if switchDialog}
@@ -767,7 +848,8 @@
     min-width: 0;
   }
   .repo-view > :global(.body),
-  .repo-view > :global(.history) {
+  .repo-view > :global(.history),
+  .repo-view > :global(.worktrees) {
     flex: 1;
   }
   .modebar {
@@ -805,6 +887,11 @@
   }
   .mode-btn:hover {
     color: var(--ink);
+  }
+  .mode-count {
+    margin-left: 2px;
+    color: var(--muted);
+    font: 400 12px var(--mono);
   }
   .mode-btn[aria-pressed='true'] {
     background: var(--card);
