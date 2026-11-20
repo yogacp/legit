@@ -1,30 +1,82 @@
-import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { userInfo } from 'node:os';
+import path from 'node:path';
 import { setEnvValue } from './env-file.js';
 import { HttpError } from './validate.js';
 
 const MAX_ENTRIES = 500;
+const MAX_SHARED = 12;
 const SUGGESTIONS = ['Projects', 'Developer', 'Documents', 'code', 'Code', 'src', 'dev', 'workspace', 'repos', 'git', 'GitHub'];
 const FOLDER_NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,99}$/;
 
-const isInside = (parent, child) => {
-  const rel = relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
-};
+// Operating system areas: never a workspace and never a place to create folders, also below them
+const POSIX_SYSTEM = [
+  '/bin', '/boot', '/dev', '/etc', '/lib', '/lib32', '/lib64', '/libx32', '/proc', '/run', '/sbin', '/snap', '/sys', '/usr',
+  '/var/lib', '/var/log', '/var/cache', '/var/spool', '/var/run', '/var/lock', '/var/db',
+  '/System', '/Library', '/Applications', '/cores', '/private/etc', '/private/var/db', '/private/var/log',
+];
+// Containers of system or other users' data: refused themselves, while folders inside them (like /var/www) stay possible
+const POSIX_CONTAINERS = ['/var', '/private', '/private/var', '/home', '/Users'];
+const WINDOWS_SYSTEM = ['windows', 'program files', 'program files (x86)', 'programdata'];
+
+const pathsFor = (platform) => (platform === 'win32' ? path.win32 : path.posix);
+
+function isInsideWith(paths, parent, child) {
+  const rel = paths.relative(parent, child);
+  return rel === '' || (!rel.startsWith('..') && !paths.isAbsolute(rel));
+}
+
+export function isFilesystemRoot(value, platform = process.platform) {
+  const paths = pathsFor(platform);
+  return paths.dirname(value) === value;
+}
+
+export function isSystemPath(value, platform = process.platform) {
+  if (platform === 'win32') {
+    const { root } = path.win32.parse(value);
+    const first = value.slice(root.length).split(/[\\/]/)[0]?.toLowerCase();
+    return Boolean(first) && WINDOWS_SYSTEM.includes(first);
+  }
+  // macOS volumes are usually case-insensitive, so /SYSTEM is /System there
+  const fold = (p) => (platform === 'darwin' ? p.toLowerCase() : p);
+  const target = fold(value);
+  if (POSIX_CONTAINERS.some((c) => fold(c) === target)) return true;
+  return POSIX_SYSTEM.some((s) => target === fold(s) || target.startsWith(`${fold(s)}/`));
+}
+
+// Places outside home where teams keep repositories; only the existing, readable ones are offered
+function defaultSharedPlaces(platform) {
+  if (platform === 'win32') {
+    return { places: 'DEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((d) => `${d}:\\`), parents: [] };
+  }
+  let user = '';
+  try {
+    user = userInfo().username;
+  } catch {
+    user = '';
+  }
+  return {
+    places: ['/srv', '/var/www', '/opt', '/data'],
+    parents: ['/mnt', ...(user ? [`/media/${user}`] : []), '/media', ...(platform === 'darwin' ? ['/Volumes'] : [])],
+  };
+}
 
 /*
- * Browsing, creating and choosing the workspace folder from the UI. Everything is confined to the
- * user's home folder (checked on real paths, so symlinks cannot lead out), and only folder names
- * are ever listed. A root set by the environment or the command line is locked.
+ * Browsing, creating and choosing the workspace folder from the UI. Any folder the user can write to may be the
+ * workspace, except the top of a disk, the home folder itself and operating system areas; all checks run on
+ * real paths, so a symlink cannot lead into a refused place. Only folder names are ever listed.
+ * A root set by the environment or the command line is locked.
  */
-export function createRootManager({ home, initialRoot = null, locked = false, envFile = null }) {
+export function createRootManager({ home, initialRoot = null, locked = false, envFile = null, platform = process.platform, sharedPlaces = null }) {
   const homeReal = realpathSync(home);
+  const shared = sharedPlaces ?? defaultSharedPlaces(platform);
   let root = initialRoot;
 
-  const display = (path) => (path === homeReal ? '~' : isInside(homeReal, path) ? `~${sep}${relative(homeReal, path)}` : path);
+  const inHome = (p) => isInsideWith(path, homeReal, p);
+  const display = (p) => (p === homeReal ? '~' : inHome(p) ? `~${path.sep}${path.relative(homeReal, p)}` : p);
 
-  function resolveInHome(value, { allowHome = true } = {}) {
-    if (typeof value !== 'string' || value === '' || value.length > 4096 || value.includes('\0') || !isAbsolute(value)) {
+  function resolveFolder(value) {
+    if (typeof value !== 'string' || value === '' || value.length > 4096 || value.includes('\0') || !path.isAbsolute(value)) {
       throw new HttpError(400, 'Path must be an absolute folder path');
     }
     let real;
@@ -33,69 +85,123 @@ export function createRootManager({ home, initialRoot = null, locked = false, en
     } catch {
       throw new HttpError(404, 'Folder not found');
     }
-    if (!isInside(homeReal, real)) throw new HttpError(400, 'Choose a folder inside your home folder');
-    if (!allowHome && real === homeReal) throw new HttpError(400, 'Choose a folder inside your home folder, not the home folder itself');
     if (!statSync(real).isDirectory()) throw new HttpError(400, 'That path is not a folder');
     return real;
   }
 
+  const writable = (p) => {
+    try {
+      accessSync(p, constants.W_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // Why a folder cannot be the workspace, or null when it can
+  function refusal(real) {
+    if (real === homeReal) return 'Choose a folder inside your home folder, not the home folder itself';
+    if (isFilesystemRoot(real, platform)) return 'Choose a folder, not the top of the disk';
+    if (isSystemPath(real, platform)) return 'This is a system folder';
+    if (!writable(real)) return 'You cannot write to this folder';
+    return null;
+  }
+
+  function crumbsFor(p) {
+    if (inHome(p)) {
+      const segments = p === homeReal ? [] : path.relative(homeReal, p).split(path.sep);
+      return [{ label: '~', path: homeReal }, ...segments.map((label, i) => ({ label, path: path.join(homeReal, ...segments.slice(0, i + 1)) }))];
+    }
+    const { root: top } = path.parse(p);
+    const segments = p.slice(top.length).split(path.sep).filter(Boolean);
+    return [{ label: top, path: top }, ...segments.map((label, i) => ({ label, path: path.join(top, ...segments.slice(0, i + 1)) }))];
+  }
+
   function browse(value) {
-    const path = value === undefined || value === null || value === '' ? homeReal : resolveInHome(value);
+    const current = value === undefined || value === null || value === '' ? homeReal : resolveFolder(value);
     let dirents;
     try {
-      dirents = readdirSync(path, { withFileTypes: true });
+      dirents = readdirSync(current, { withFileTypes: true });
     } catch {
       throw new HttpError(403, 'This folder cannot be read');
     }
     const entries = [];
     for (const entry of dirents.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))) {
       if (entry.name.startsWith('.')) continue;
-      const full = join(path, entry.name);
+      const full = path.join(current, entry.name);
       if (!entry.isDirectory()) {
         if (!entry.isSymbolicLink()) continue;
         try {
-          const target = realpathSync(full);
-          if (!statSync(target).isDirectory() || !isInside(homeReal, target)) continue;
+          if (!statSync(realpathSync(full)).isDirectory()) continue;
         } catch {
           continue;
         }
       }
-      entries.push({ name: entry.name, path: full, isRepo: existsSync(join(full, '.git')) });
+      entries.push({ name: entry.name, path: full, isRepo: existsSync(path.join(full, '.git')) });
       if (entries.length >= MAX_ENTRIES) break;
     }
-    const segments = path === homeReal ? [] : relative(homeReal, path).split(sep);
-    const crumbs = [{ label: '~', path: homeReal }, ...segments.map((label, i) => ({ label, path: join(homeReal, ...segments.slice(0, i + 1)) }))];
+    const reason = refusal(current);
     return {
-      path,
-      display: display(path),
-      crumbs,
-      parent: path === homeReal ? null : dirname(path),
-      canChoose: path !== homeReal,
-      isRepo: existsSync(join(path, '.git')),
+      path: current,
+      display: display(current),
+      crumbs: crumbsFor(current),
+      parent: isFilesystemRoot(current, platform) ? null : path.dirname(current),
+      canChoose: reason === null,
+      reason,
+      isRepo: existsSync(path.join(current, '.git')),
       entries,
       truncated: entries.length >= MAX_ENTRIES,
     };
   }
 
-  function suggestions() {
-    return SUGGESTIONS.map((name) => join(homeReal, name))
-      .filter((path) => {
-        try {
-          return statSync(path).isDirectory();
-        } catch {
-          return false;
+  const existingFolder = (p) => {
+    try {
+      return statSync(p).isDirectory() ? realpathSync(p) : null;
+    } catch {
+      return null;
+    }
+  };
+  const readable = (p) => {
+    try {
+      accessSync(p, constants.R_OK | constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  function sharedSuggestions() {
+    const candidates = [...shared.places];
+    for (const parent of shared.parents) {
+      try {
+        for (const entry of readdirSync(parent, { withFileTypes: true })) {
+          if (!entry.name.startsWith('.') && (entry.isDirectory() || entry.isSymbolicLink())) candidates.push(path.join(parent, entry.name));
         }
-      })
-      .map((path) => ({ path: realpathSync(path), display: display(realpathSync(path)) }))
-      .filter((s, i, all) => all.findIndex((o) => o.path === s.path) === i);
+      } catch {
+        // A missing or unreadable /mnt or /media simply offers nothing
+      }
+    }
+    return candidates
+      .map(existingFolder)
+      .filter((real) => real && readable(real) && !isSystemPath(real, platform) && !(isFilesystemRoot(real, platform) && platform !== 'win32') && !inHome(real))
+      .slice(0, MAX_SHARED);
+  }
+
+  function suggestions() {
+    const inside = SUGGESTIONS.map((name) => existingFolder(path.join(homeReal, name))).filter(Boolean);
+    return [...inside, ...sharedSuggestions()]
+      .filter((p, i, all) => all.indexOf(p) === i)
+      .map((p) => ({ path: p, display: display(p) }));
   }
 
   function mkdir(parent, name) {
-    const base = resolveInHome(parent);
+    const base = resolveFolder(parent);
+    if (isSystemPath(base, platform)) throw new HttpError(400, 'Folders cannot be created in a system folder');
+    if (!writable(base)) throw new HttpError(400, 'You cannot write to this folder');
     if (typeof name !== 'string' || !FOLDER_NAME.test(name) || name.endsWith('.') || name.endsWith(' ')) {
       throw new HttpError(400, 'Use letters, numbers, spaces, dots, dashes or underscores, starting with a letter or number');
     }
-    const target = join(base, name);
+    const target = path.join(base, name);
     if (existsSync(target)) throw new HttpError(409, `${name} already exists here`);
     mkdirSync(target);
     return { path: target, display: display(target) };
@@ -103,7 +209,9 @@ export function createRootManager({ home, initialRoot = null, locked = false, en
 
   function set(value) {
     if (locked) throw new HttpError(409, 'The workspace folder is set by the environment or the command line and cannot be changed here');
-    const real = resolveInHome(value, { allowHome: false });
+    const real = resolveFolder(value);
+    const reason = refusal(real);
+    if (reason) throw new HttpError(400, reason);
     if (envFile) setEnvValue(envFile, 'LEGIT_ROOT', real, { replaces: ['LAZYGIT_UI_ROOT'] });
     root = real;
     return real;

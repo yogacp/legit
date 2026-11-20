@@ -99,7 +99,7 @@
 
   <nav class="crumbs" aria-label="Folder path">
     {#each crumbs as crumb, i (crumb.path)}
-      {#if i > 0}<span class="slash" aria-hidden="true">/</span>{/if}
+      {#if i > 0 && !/[\\/]$/.test(crumbs[i - 1].label)}<span class="slash" aria-hidden="true">/</span>{/if}
       {#if i === crumbs.length - 1}
         <span class="crumb current" aria-current="location">{crumb.label}</span>
       {:else}
@@ -173,7 +173,7 @@
     <p class="selected">
       {#if listing}
         <span class="sel-label">Selected</span> <code>{listing.display}</code>
-        {#if !listing.canChoose}<span class="hint">Open a folder inside your home folder.</span>
+        {#if !listing.canChoose}<span class="hint">{listing.reason ?? 'This folder cannot be the workspace'}.</span>
         {:else if listing.isRepo}<span class="hint">This folder is itself a git repository.</span>{/if}
       {/if}
     </p>
