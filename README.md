@@ -1,6 +1,6 @@
 # Legit
 
-Legit ("le git") is a local browser interface for git, in the spirit of [lazygit](https://github.com/jesseduffield/lazygit): pick a repository from your workspace folder or clone a new one, then work in Files, Branches, Commits and Stash panels with a diff viewer and lazygit-style keys, browse the history as a commit graph, and fetch, pull and push. It does not need the lazygit CLI; it runs `git` directly.
+Legit ("le git") is a local browser interface for git, in the spirit of [lazygit](https://github.com/jesseduffield/lazygit): pick a repository from your workspace folder or clone a new one, then work in Files, Commits and Stash panels with a diff viewer, switch or create branches from a searchable branch menu and lazygit-style keys, browse the history as a commit graph, and fetch, pull and push. It does not need the lazygit CLI; it runs `git` directly.
 
 Svelte 5 frontend, dependency-free Node server. Visual design follows the Cursor `DESIGN.md` (warm cream canvas, hairlines, one orange action) with a warm dark variant.
 
@@ -40,7 +40,9 @@ Right-click a commit, press `.` or `Shift F10`, or use **Actions** for: Checkout
 
 ### Switching branches
 
-The branch button next to **History** shows the current branch. Click it (or focus it and press `↓`) to open a list of local branches and remote branches that have no local branch yet; type to filter, then click a branch or press `Enter` to switch. A remote branch becomes a local branch that tracks it. The Branches panel (`space`) and the sidebar in History switch the same way.
+The branch button next to **History** shows the current branch. Click it or press `b` (or focus it and press `↓`) to open a list of local branches and remote branches that have no local branch yet; type to filter, then click a branch or press `Enter` to switch. A remote branch becomes a local branch that tracks it. The sidebar in History switches the same way.
+
+The last row, **Create branch**, creates a branch from the current one and switches to it: type the new name in the search field and pick that row (with an empty search it asks for a name). The row is hidden while the text names an existing branch.
 
 When files have uncommitted changes (untracked files included), Legit asks first:
 
@@ -119,7 +121,7 @@ Set these in `.env` (setup writes `LEGIT_ROOT`) or in the environment. Each `LEG
 
 ## Keys
 
-Anywhere: `?` help, `t` theme, `r` refresh. Repositories: `j`/`k` move, `Enter` open, `c` clone form. Inside a repository: `w`/`h` working copy or history, `1`–`4` focus a panel, `space` stage/unstage or check out, `a` stage all, `d` discard or drop (asks first), `n` new branch or stash, `g` pop stash, `c` write a message, `Ctrl/⌘ Enter` commit. History: `j`/`k` move, `.` or `Shift F10` actions, `Enter` changed files.
+Anywhere: `?` help, `t` theme, `r` refresh. Repositories: `j`/`k` move, `Enter` open, `c` clone form. Inside a repository: `w`/`h` working copy or history, `1`–`3` focus a panel, `b` branch menu, `space` stage/unstage, `a` stage all, `d` discard or drop (asks first), `n` new stash, `g` pop stash, `c` write a message, `Ctrl/⌘ Enter` commit. History: `j`/`k` move, `.` or `Shift F10` actions, `Enter` changed files, `b` branch menu.
 
 ## Security model
 
