@@ -8,3 +8,5 @@ design-system
 *.md
 .legit
 .lazygit-ui
+.cache
+src-tauri
