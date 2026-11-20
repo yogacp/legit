@@ -47,6 +47,7 @@
       "../server/": "app/server/",
       "../dist/": "app/dist/",
       "../scripts/rebase-editor.js": "app/scripts/rebase-editor.js",
+      "../scripts/ai-note.js": "app/scripts/ai-note.js",
       "../package.json": "app/package.json"
     },
     "macOS": {

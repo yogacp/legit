@@ -1,5 +1,6 @@
 <script>
   import { tick } from 'svelte';
+  import AiHookDialog from './AiHookDialog.svelte';
   import ContextMenu from './ContextMenu.svelte';
   import Icon from './Icon.svelte';
   import { openRepoWindow } from './lib/api.js';
@@ -13,6 +14,7 @@
   let collapsed = $state(new Set());
   let list = $state();
   let menu = $state(null);
+  let hookRepo = $state(null);
   let windowError = $state('');
 
   // Collapsed folders are remembered per workspace; new folders start open
@@ -80,6 +82,8 @@
       items: [
         { label: 'Open in a new tab', hint: 'Enter', onselect: () => onopen(row.node.path) },
         { label: 'Open in a new window', hint: 'Shift Enter', onselect: () => openInWindow(row.node.path) },
+        { separator: true },
+        { label: 'Record AI models…', onselect: () => (hookRepo = row.node.path) },
       ],
     };
   }
@@ -199,6 +203,10 @@
 
 {#if menu}
   <ContextMenu x={menu.x} y={menu.y} items={menu.items} label={menu.label} onclose={() => (menu = null)} />
+{/if}
+
+{#if hookRepo}
+  <AiHookDialog repo={hookRepo} onclose={() => (hookRepo = null)} />
 {/if}
 
 <style>
