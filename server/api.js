@@ -168,8 +168,22 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
       exclusive(async () => {
         const message = typeof body.message === 'string' ? body.message.trim() : '';
         if (message === '' || message.length > 20_000) throw new HttpError(400, 'Commit message is required');
-        await run(['commit', '-F', '-'], { input: `${message}\n` });
-        return { ok: true };
+        if (body.paths === undefined) {
+          await run(['commit', '-F', '-'], { input: `${message}\n` });
+          return { ok: true };
+        }
+        // Only the chosen files, with their whole current content; other staged changes stay staged
+        const paths = pathList(body);
+        const files = new Map(parseStatus(await out(['status', '--porcelain=v2', '-z', '--untracked-files=all'])).files.map((f) => [f.path, f]));
+        const unknown = paths.find((p) => !files.has(p));
+        if (unknown) throw new HttpError(409, `${unknown} has no changes to commit`);
+        const conflicted = paths.find((p) => files.get(p).conflict);
+        if (conflicted) throw new HttpError(409, `Resolve the conflict in ${conflicted} first`);
+        const untracked = paths.filter((p) => files.get(p).untracked);
+        if (untracked.length > 0) await run(['add', '--', ...untracked]);
+        const withOldNames = [...new Set(paths.flatMap((p) => [p, files.get(p).orig].filter(Boolean)))];
+        await run(['commit', '-F', '-', '--only', '--', ...withOldNames], { input: `${message}\n` });
+        return { ok: true, committed: paths.length };
       }),
 
     'POST /api/checkout': ({ body }) =>

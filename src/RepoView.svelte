@@ -28,7 +28,7 @@
     '?': 'untracked',
   };
   const HINTS = {
-    files: [['space', 'stage / unstage'], ['a', 'stage all'], ['d', 'discard'], ['c', 'commit message']],
+    files: [['space', 'stage / unstage'], ['a', 'stage all'], ['d', 'discard'], ['shift ↑↓', 'select'], ['c', 'commit message']],
     commits: [],
     stashes: [['n', 'stash changes'], ['g', 'pop'], ['d', 'drop']],
   };
@@ -88,7 +88,11 @@
   ]);
   const commitItems = $derived(commits.map((c) => ({ ...c, key: c.hash })));
   const stashItems = $derived(stashes.map((s) => ({ ...s, key: s.ref })));
-  const canCommit = $derived(staged.length > 0 && message.trim() !== '' && !busy);
+  // Keys of the picked Files rows; a file listed as both staged and unstaged counts once, by its path
+  let pickedKeys = $state([]);
+  const pickedPaths = $derived([...new Set(fileItems.filter((item) => pickedKeys.includes(item.key)).map((item) => item.file.path))]);
+  const canCommit = $derived((pickedPaths.length > 0 || staged.length > 0) && message.trim() !== '' && !busy);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const hints = $derived(mode === 'history' ? HISTORY_HINTS : [...HINTS[panel], ...GLOBAL_HINTS]);
   const selectedFile = $derived(fileItems[cursor.files]);
 
@@ -153,6 +157,7 @@
       loadError = '';
       onstatus?.(status);
       cursor.files = Math.min(cursor.files, Math.max(fileItems.length - 1, 0));
+      pickedKeys = pickedKeys.filter((key) => fileItems.some((item) => item.key === key));
       cursor.commits = Math.min(cursor.commits, Math.max(commits.length - 1, 0));
       cursor.stashes = Math.min(cursor.stashes, Math.max(stashes.length - 1, 0));
     } catch (error) {
@@ -207,10 +212,12 @@
 
   function commit() {
     if (!canCommit) return;
+    const paths = pickedPaths.length > 0 ? pickedPaths : undefined;
     act(async () => {
-      await api.commit(message);
+      await api.commit(message, paths);
       message = '';
-    }, 'Committed');
+      pickedKeys = [];
+    }, paths ? `Committed ${plural(paths.length, 'file')}` : 'Committed');
   }
 
   // The server refuses a dirty tree with code "dirty"; the dialog then asks how to save the changes
@@ -486,6 +493,10 @@
         <Panel
           id="files"
           title="Files"
+          note={pickedPaths.length > 0 ? `${pickedPaths.length} selected` : ''}
+          multiselect
+          picked={pickedKeys}
+          onpick={(keys) => (pickedKeys = keys)}
           items={fileItems}
           cursor={cursor.files}
           empty={ready ? 'Working tree clean.' : 'Loading…'}
@@ -632,11 +643,17 @@
             onkeydown={onMessageKey}
           ></textarea>
           <div class="commit-row">
-            <p class="commit-hint">
-              {staged.length} staged{#if status?.branch}{' '}on <code>{status.branch}</code>{/if}
-              <span class="hide-narrow"> · <kbd>Ctrl / ⌘ Enter</kbd> to commit</span>
+            <p class="commit-hint" id="commit-hint">
+              {#if pickedPaths.length > 0}
+                Only the {plural(pickedPaths.length, 'selected file')}, with all their changes{#if status?.branch}{' '}on <code>{status.branch}</code>{/if}; other staged changes stay staged.
+              {:else}
+                {staged.length} staged{#if status?.branch}{' '}on <code>{status.branch}</code>{/if}
+                <span class="hide-narrow"> · <kbd>Ctrl / ⌘ Enter</kbd> to commit</span>
+              {/if}
             </p>
-            <button class="btn primary" type="submit" disabled={!canCommit} aria-busy={busy}>Commit</button>
+            <button class="btn primary" type="submit" disabled={!canCommit} aria-busy={busy} aria-describedby="commit-hint">
+              {pickedPaths.length > 0 ? `Commit ${plural(pickedPaths.length, 'selected file')}` : 'Commit'}
+            </button>
           </div>
         </form>
       </section>
