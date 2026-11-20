@@ -78,7 +78,17 @@ export function syncRoutes({ repo, run, out, currentBranch, runner, protocols })
       if (!runner) throw new HttpError(500, 'Background jobs are not available');
       if (runner.status().status === 'running') throw new HttpError(409, 'Another git job is already running');
       const { args, meta } = await argsFor(body);
-      return runner.start({ kind: body.action, args, cwd: repo, env: networkEnv(protocols), meta });
+      return { ...runner.start({ kind: body.action, args, cwd: repo, env: networkEnv(protocols), meta, scope: repo }), here: true };
+    },
+
+    'GET /api/sync/job': async () => {
+      if (!runner) throw new HttpError(500, 'Background jobs are not available');
+      return runner.statusFor(repo);
+    },
+
+    'POST /api/sync/cancel': async () => {
+      if (!runner) throw new HttpError(500, 'Background jobs are not available');
+      return runner.cancelFor(repo);
     },
   };
 }
