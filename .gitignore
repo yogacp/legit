@@ -4,3 +4,9 @@ dist
 .env
 .legit/
 .lazygit-ui/
+
+# Desktop app (Tauri): build output, downloaded Node runtimes and generated schemas
+.cache/
+src-tauri/target/
+src-tauri/binaries/
+src-tauri/gen/

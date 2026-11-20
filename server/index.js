@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp } from './app.js';
-import { ENV_FILE, loadEnv, PROJECT_DIR, readConfig } from './config.js';
+import { DATA_DIR, ENV_FILE, loadEnv, PROJECT_DIR, readConfig } from './config.js';
 import { findRunning, removeSession, sessionPath, writeSession } from './session.js';
 
 function fail(message) {
@@ -34,6 +34,7 @@ if (!existsSync(join(distDir, 'index.html'))) fail('dist/ is missing. Run "npm r
 const rootFromEnvironment = Boolean(process.env.LEGIT_ROOT || process.env.LAZYGIT_UI_ROOT);
 let config;
 try {
+  if (DATA_DIR !== PROJECT_DIR) mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   loadEnv();
   config = readConfig();
 } catch (error) {
@@ -49,7 +50,7 @@ if (root && (!existsSync(root) || !statSync(root).isDirectory())) {
 
 const token = config.token ?? randomBytes(24).toString('base64url');
 const url = `http://localhost:${config.publicPort}/?t=${token}`;
-const session = sessionPath(PROJECT_DIR, config.port);
+const session = sessionPath(DATA_DIR, config.port);
 const server = createApp({
   root,
   rootLocked,
@@ -84,12 +85,20 @@ server.listen(config.port, config.host, () => {
 });
 
 const cleanup = () => removeSession(session, token);
+let stopping = false;
+function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  cleanup();
+  server.stopClones();
+  server.close(() => process.exit(0));
+  server.closeAllConnections();
+}
 process.on('exit', cleanup);
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => {
-    cleanup();
-    server.stopClones();
-    server.close(() => process.exit(0));
-    server.closeAllConnections();
-  });
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, shutdown);
+// The desktop app holds the server's stdin open; when the app quits or crashes the pipe closes and the server follows
+if (process.env.LEGIT_EXIT_WITH_STDIN === '1') {
+  process.stdin.on('end', shutdown);
+  process.stdin.on('close', shutdown);
+  process.stdin.resume();
 }

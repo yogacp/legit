@@ -4,6 +4,33 @@ Legit ("le git") is a local browser interface for git, in the spirit of [lazygit
 
 Svelte 5 frontend, dependency-free Node server. Visual design follows the Cursor `DESIGN.md` (warm cream canvas, hairlines, one orange action) with a warm dark variant.
 
+## Desktop app
+
+Legit also comes as a desktop app for macOS (Apple Silicon and Intel), Windows and Linux, so you do not need to clone this repository or install Node.js. Download the installer for your system from the project's **Releases** page on GitLab:
+
+| System | File | First start |
+|---|---|---|
+| macOS 11+ | `Legit_<version>_universal.dmg`: drag Legit to Applications | The app is not notarized. The first time, right-click Legit in Applications and choose **Open**, then **Open** again (or allow it in **System Settings › Privacy & Security**). |
+| Windows 10/11 | `Legit_<version>_x64-setup.exe` or `.msi` | The installer is not signed. If SmartScreen appears, choose **More info › Run anyway**. |
+| Linux | `Legit_<version>_amd64.AppImage` (make it executable) or `.deb` | Needs WebKitGTK 4.1, which current Ubuntu, Debian and Fedora install with the desktop. |
+
+Git must be installed (Xcode Command Line Tools or Homebrew on macOS, Git for Windows, your package manager on Linux). The app starts its own Legit server on a random loopback port with a new token and closes it when you quit (or if the app crashes). Your workspace choice is kept per user in the app data folder (`~/Library/Application Support/io.github.yogacp.legit` on macOS, `%APPDATA%\io.github.yogacp.legit` on Windows, `~/.local/share/io.github.yogacp.legit` on Linux), not in the app. Downloads (patch, zip) go to your Downloads folder.
+
+### Build the installers
+
+Each system's installers are built on that system:
+
+```bash
+npm ci
+npm run desktop:build:macos   # macOS: universal .app and .dmg in src-tauri/target/universal-apple-darwin/release/bundle/
+npm run desktop:build         # Windows: .msi and setup .exe; Linux: .AppImage and .deb (in src-tauri/target/release/bundle/)
+npm run desktop:dev           # run the app from source
+```
+
+Requirements: Node.js 22+, Rust via [rustup](https://rustup.rs) (for the universal macOS build also `rustup target add x86_64-apple-darwin`), and the Tauri prerequisites for your system (Xcode Command Line Tools on macOS; Microsoft C++ Build Tools and WebView2 on Windows; `libwebkit2gtk-4.1-dev`, `build-essential`, `libssl-dev`, `libayatana-appindicator3-dev` and `librsvg2-dev` on Debian or Ubuntu). See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+The build downloads the official Node.js runtime pinned in `scripts/fetch-node.js` for the target (checked against nodejs.org's `SHASUMS256.txt`, cached in `.cache/node`) and bundles it with `server/`, `dist/` and `scripts/rebase-editor.js`. The macOS app is ad-hoc signed with the hardened runtime; the bundled Node needs the two JIT entitlements in `src-tauri/Entitlements.plist`.
+
 ## Quick start
 
 Clone this repository, then run the setup for your system. It checks git and Node.js 22+ (and offers to install them, asking first), installs dependencies, builds, runs the doctor and opens Legit in your browser, where you choose your workspace folder.
@@ -126,6 +153,8 @@ Set these in `.env` (setup writes `LEGIT_ROOT`) or in the environment. Each `LEG
 | `LEGIT_TOKEN` | random per start | Fixed token, at least 16 characters |
 | `LEGIT_CLONE_PROTOCOLS` | `https,ssh` | Protocols allowed for clone, fetch, pull and push; `http` can be added for a server without TLS (credentials then travel unencrypted) |
 | `LEGIT_CLONE_TIMEOUT_MIN` | `30` | Time limit in minutes for clone, fetch, pull and push |
+| `LEGIT_DATA_DIR` | the project folder | Folder for `.env` and the session file (the desktop app points it at the app data folder) |
+| `LEGIT_EXIT_WITH_STDIN` | off | `1` makes the server stop when its stdin closes (used by the desktop app) |
 
 ## Keys
 
@@ -150,6 +179,7 @@ The server can run git in your repositories, so treat it like a terminal.
 - Hooks in the repository (`pre-commit`, `pre-push`, `post-checkout`, `pre-rebase`, …) run as they would in a terminal.
 - Responses carry a strict CSP, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; API responses are `no-store`.
 - No rate limiter: the only client is the token holder on loopback. Not for exposure beyond localhost.
+- Desktop app: the windows show the app's own server only. Navigation to anything other than `http://localhost:<its port>/` (or the built-in start page) is cancelled, `window.open` to anything else is refused, and the pages get no Tauri commands at all (no capabilities are granted). The token is 24 random bytes from the operating system, new on every start.
 
 ## Not in this version
 

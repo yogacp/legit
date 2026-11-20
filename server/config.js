@@ -3,7 +3,9 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 export const PROJECT_DIR = resolve(import.meta.dirname, '..');
-export const ENV_FILE = join(PROJECT_DIR, '.env');
+// The desktop app runs from a read-only bundle and keeps .env and session files in the user's app data folder
+export const DATA_DIR = process.env.LEGIT_DATA_DIR ? resolve(process.env.LEGIT_DATA_DIR) : PROJECT_DIR;
+export const ENV_FILE = join(DATA_DIR, '.env');
 const CONFIGURABLE_PROTOCOLS = new Set(['https', 'ssh', 'http']);
 const MIN_TOKEN_LENGTH = 16;
 

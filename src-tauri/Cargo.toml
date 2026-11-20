@@ -1,0 +1,21 @@
+[package]
+name = "legit"
+version = "0.4.0"
+description = "Legit: a local interface for git, in the spirit of lazygit"
+edition = "2021"
+rust-version = "1.84"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[dependencies]
+tauri = { version = "2.12.7", features = [] }
+tauri-plugin-shell = "2.6.0"
+getrandom = "0.4.3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
