@@ -2,9 +2,9 @@
   import { tick } from 'svelte';
   import Icon from './Icon.svelte';
   import { errorText } from './lib/api.js';
-  import { branchOptions, localNameOf } from './lib/branch-filter.js';
+  import { branchOptions, localNameOf, newBranchName } from './lib/branch-filter.js';
 
-  let { branch, local, loadRemotes, disabledReason = '', onswitch } = $props();
+  let { branch, local, loadRemotes, disabledReason = '', onswitch, oncreate } = $props();
 
   const LISTBOX_ID = 'branch-switcher-list';
 
@@ -19,11 +19,19 @@
 
   const label = $derived(branch === '(detached)' ? 'detached HEAD' : (branch ?? '…'));
   const groups = $derived(branchOptions(local, remote.branches, query));
+  const createName = $derived(newBranchName(local, remote.branches, query));
   const options = $derived([
     ...groups.local.map((b) => ({ id: `local:${b.name}`, name: b.name, current: Boolean(b.current), remote: false })),
     ...groups.remote.map((b) => ({ id: `remote:${b.name}`, name: b.name, local: localNameOf(b), current: false, remote: true })),
+    ...(createName || query.trim() === '' ? [{ id: 'create', name: createName, create: true }] : []),
   ]);
+  const createOption = $derived(options.find((o) => o.create));
+  const branchCount = $derived(options.length - (createOption ? 1 : 0));
   const optionId = (option) => `branch-option-${options.indexOf(option)}`;
+
+  export function openMenu() {
+    if (!open) show();
+  }
 
   async function show() {
     if (disabledReason) return;
@@ -48,7 +56,8 @@
   function choose(option) {
     if (!option) return;
     hide();
-    if (!option.current) onswitch({ name: option.name, remote: option.remote, local: option.local ?? option.name });
+    if (option.create) oncreate(option.name);
+    else if (!option.current) onswitch({ name: option.name, remote: option.remote, local: option.local ?? option.name });
   }
 
   async function move(index) {
@@ -130,7 +139,7 @@
         {#if groups.local.length > 0}
           <div role="group" aria-labelledby="branch-group-local">
             <div class="group-label" id="branch-group-local" role="presentation">Local</div>
-            {#each options.filter((o) => !o.remote) as option (option.id)}
+            {#each options.filter((o) => !o.remote && !o.create) as option (option.id)}
               {@render row(option)}
             {/each}
           </div>
@@ -143,8 +152,13 @@
             {/each}
           </div>
         {/if}
-        {#if options.length === 0 && !remote.loading}
+        {#if branchCount === 0 && !remote.loading}
           <p class="empty">No branch matches “{query.trim()}”.</p>
+        {/if}
+        {#if createOption}
+          <div class="create-group">
+            {@render row(createOption)}
+          </div>
         {/if}
       </div>
 
@@ -171,8 +185,18 @@
     onpointermove={() => (active = index)}
     onclick={() => choose(option)}
   >
-    <span class="mark" aria-hidden="true">{#if option.current}<Icon name="check" size={14} />{/if}</span>
-    <code class="option-name" class:current={option.current} title={option.name}>{option.name}</code>
+    {#if option.create}
+      <span class="mark" aria-hidden="true"><Icon name="plus" size={14} /></span>
+      {#if option.name}
+        <span class="create-label">Create branch <code class="option-name" title={option.name}>{option.name}</code></span>
+        <span class="hint">from {label}</span>
+      {:else}
+        <span class="create-label">Create branch…</span>
+      {/if}
+    {:else}
+      <span class="mark" aria-hidden="true">{#if option.current}<Icon name="check" size={14} />{/if}</span>
+      <code class="option-name" class:current={option.current} title={option.name}>{option.name}</code>
+    {/if}
     {#if option.current}
       <span class="hint">current</span>
     {:else if option.remote}
@@ -301,6 +325,23 @@
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .create-group {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--hairline);
+  }
+  .create-label {
+    display: inline-flex;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ink);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .create-label .option-name {
+    color: var(--ink);
   }
   .empty,
   .status {

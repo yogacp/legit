@@ -17,11 +17,12 @@
     [
       'Inside a repository',
       [
-        ['1 – 4', 'Focus Files, Branches, Commits, Stash'],
-        ['Space', 'Stage / unstage a file, check out a branch'],
+        ['1 – 3', 'Focus Files, Commits, Stash'],
+        ['b', 'Open the branch list: switch to or create a branch'],
+        ['Space', 'Stage / unstage a file'],
         ['a', 'Stage all, or unstage all when nothing is left'],
         ['d', 'Discard a file, drop a stash (asks first)'],
-        ['n', 'New branch or new stash'],
+        ['n', 'New stash (in the Stash panel)'],
         ['g', 'Pop the selected stash'],
         ['c', 'Write a commit message'],
         ['Ctrl / ⌘ Enter', 'Commit from the message box'],
