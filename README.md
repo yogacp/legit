@@ -69,6 +69,7 @@ To clone, paste a URL in **Clone a repository** and choose HTTPS or SSH (the swi
 Each repository has two views (switch with `w` and `h`):
 
 - **Working copy**: stage, unstage and discard whole files, or single hunks with the buttons on each hunk of the diff. Discarding always asks first.
+  To commit only some files, select them in Files (`⌘`/`Ctrl`+click toggles a file, `Shift`+click or `Shift ↑`/`↓` selects a range, `Esc` clears); the button becomes **Commit N selected files**. It commits the whole current content of those files (also changes you have not staged), adds selected untracked files, keeps a rename together, and leaves other staged changes staged.
 - **History**: every branch as a commit graph (or only the current branch), with local branches, remote branches and tags in the sidebar and a **Jump to** list. Select a commit to see its details, the files it changed and each file's diff. **Reverse hunk** and **Reverse file** undo part of an old commit in your working copy, without committing.
 
 Right-click a commit, press `.` or `Shift F10`, or use **Actions** for: Checkout (detached HEAD), Merge into the current branch, Rebase the current branch onto it, Tag (annotated when you add a message), Branch, Archive (zip), Reset the current branch (soft, mixed, or hard, which asks you to type the branch name), Reverse commit (`git revert`), Create patch, Cherry pick and Copy SHA-1. Remote branches can be checked out as local tracking branches from the sidebar.

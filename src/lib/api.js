@@ -100,7 +100,7 @@ export function repoApi(repo) {
     stage: (paths) => post('/api/stage', { paths }, r),
     unstage: (paths) => post('/api/unstage', { paths }, r),
     discard: (paths, untracked) => post('/api/discard', { paths, untracked, confirm: true }, r),
-    commit: (message) => post('/api/commit', { message }, r),
+    commit: (message, paths) => post('/api/commit', { message, paths }, r),
     checkout: (branch, prepare, message) => post('/api/checkout', { branch, prepare, message }, r),
     createBranch: (name) => post('/api/branch', { name }, r),
     stashPush: (message) => post('/api/stash/push', { message }, r),
