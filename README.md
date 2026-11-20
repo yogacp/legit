@@ -23,11 +23,13 @@ Legit shows every git repository inside the workspace folder, two levels deep, s
 
 The first time, Legit asks you to choose that folder in the browser: pick one of the common folders it finds (`~/Projects`, `~/Developer`, `~/Documents`, …) or browse to any folder inside your home folder, create a new one if you need to, and press **Use this folder**. Change it later with **Change** next to the folder name on the Repositories screen. The choice is saved as `LEGIT_ROOT` in `.env`. When `LEGIT_ROOT` comes from the environment (as in Docker) or the folder is passed on the command line (`npm run serve -- ~/work`), it is fixed and marked as such in the UI.
 
-### Several windows
+### Tabs and windows
+
+Open repositories appear as numbered tabs under the header, like terminal tabs. Opening a repository from the list opens a tab, or switches to its tab when it already has one. **+** at the end of the tab bar (or `o`) opens a search box with your **Recent** repositories (shared by all windows, with **Clear recent**) and every repository grouped by folder; `Enter` opens the choice in a new tab and `Shift Enter` in a new window. The window icon next to **+** opens the same search box for a new window. `Shift 1` … `Shift 9` go to tab 1 … 9; in the tab bar, `←` / `→` move, `Enter` opens and `Delete` closes; middle-click also closes. Many tabs scroll sideways. Each tab remembers Working copy or History and an unsent commit message; the tabs of a window come back after a reload. **‹ Repositories** in the header shows the repository list without closing tabs, and closing the last tab returns to it.
 
 Right-click a repository (or select it and press `Shift F10`) and choose **Open in a new window**, or press `Shift Enter`. Each window works on its own repository and branch, like a new terminal window; open the same repository twice if you want two views of it. The window title shows the repository and branch (`shop · main · Legit`). A window refreshes when you switch to it, so commits made in another window show up. If the browser blocks the window, allow pop-ups for the page and try again.
 
-Clone, fetch, pull and push still run one at a time across all windows. While another window's job runs, the other windows say "Waiting for a fetch in another window" and enable their buttons again when it finishes; only the window of that repository shows its progress, its **Cancel** and its result.
+Clone, fetch, pull and push still run one at a time across all windows. While another window's job runs, the other windows say "Waiting for a fetch in another tab or window" and enable their buttons again when it finishes; only the window of that repository shows its progress, its **Cancel** and its result.
 
 To clone, paste a URL in **Clone a repository** and choose HTTPS or SSH (the switch converts the URL between both forms). The optional folder can be nested, like `team/app`, and always stays inside the workspace.
 
@@ -127,7 +129,7 @@ Set these in `.env` (setup writes `LEGIT_ROOT`) or in the environment. Each `LEG
 
 ## Keys
 
-Anywhere: `?` help, `t` theme, `r` refresh. Repositories: `j`/`k` move, `Enter` open, `c` clone form. Inside a repository: `w`/`h` working copy or history, `1`–`3` focus a panel, `b` branch menu, `space` stage/unstage, `a` stage all, `d` discard or drop (asks first), `n` new stash, `g` pop stash, `c` write a message, `Ctrl/⌘ Enter` commit. History: `j`/`k` move, `.` or `Shift F10` actions, `Enter` changed files, `b` branch menu.
+Anywhere: `?` help, `t` theme, `r` refresh, `o` open a repository in a new tab, `Shift 1`–`Shift 9` go to a tab. Repositories: `j`/`k` move, `Enter` open, `Shift Enter` open in a new window, `Shift F10` actions, `c` clone form. Inside a repository: `w`/`h` working copy or history, `1`–`3` focus a panel, `b` branch menu, `space` stage/unstage, `a` stage all, `d` discard or drop (asks first), `n` new stash, `g` pop stash, `c` write a message, `Ctrl/⌘ Enter` commit. History: `j`/`k` move, `.` or `Shift F10` actions, `Enter` changed files, `b` branch menu.
 
 ## Security model
 
