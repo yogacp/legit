@@ -47,6 +47,7 @@
         ['1 – 3', 'Focus Files, Commits, Stash'],
         ['b', 'Open the branch list: switch to or create a branch'],
         ['Space', 'Stage / unstage a file'],
+        ['⌘ / Ctrl click, Shift click, Shift ↑ / ↓', 'Select files to commit only those (Esc clears)'],
         ['a', 'Stage all, or unstage all when nothing is left'],
         ['d', 'Discard a file, drop a stash (asks first)'],
         ['n', 'New stash (in the Stash panel)'],

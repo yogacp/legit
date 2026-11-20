@@ -270,3 +270,75 @@ describe('switching branches with uncommitted changes', () => {
     expect(stashCount()).toBe(1);
   });
 });
+
+describe('committing selected files', () => {
+  const committed = (ref = 'HEAD') => sh(repo, 'show', '--name-status', '--format=', ref).trim().split('\n').filter(Boolean).sort();
+  const subject = () => sh(repo, 'log', '-1', '--format=%s').trim();
+
+  it('commits only the selected file and leaves other staged changes staged', async () => {
+    write(repo, 'a.txt', 'changed\n');
+    write(repo, 'b.txt', 'b\n');
+    sh(repo, 'add', 'b.txt');
+    const res = await server.post('/api/commit', { message: 'only a', paths: ['a.txt'] });
+    expect(res.status).toBe(200);
+    expect(subject()).toBe('only a');
+    expect(committed()).toEqual(['M\ta.txt']);
+    expect(sh(repo, 'diff', '--cached', '--name-only').trim()).toBe('b.txt');
+  });
+
+  it('adds and commits a selected untracked file', async () => {
+    write(repo, 'new/notes.md', 'hello\n');
+    write(repo, 'other.txt', 'left alone\n');
+    expect((await server.post('/api/commit', { message: 'add notes', paths: ['new/notes.md'] })).status).toBe(200);
+    expect(committed()).toEqual(['A\tnew/notes.md']);
+    expect(sh(repo, 'status', '--porcelain')).toContain('?? other.txt');
+  });
+
+  it('commits the whole current content of a partly staged file', async () => {
+    write(repo, 'a.txt', 'one\ntwo\n');
+    sh(repo, 'add', 'a.txt');
+    write(repo, 'a.txt', 'one\ntwo\nthree\n');
+    expect((await server.post('/api/commit', { message: 'all of a', paths: ['a.txt'] })).status).toBe(200);
+    expect(sh(repo, 'show', 'HEAD:a.txt')).toBe('one\ntwo\nthree\n');
+    expect(sh(repo, 'status', '--porcelain').trim()).toBe('');
+  });
+
+  it('commits a staged rename together with its old path', async () => {
+    sh(repo, 'mv', 'a.txt', 'renamed.txt');
+    write(repo, 'b.txt', 'b\n');
+    sh(repo, 'add', 'b.txt');
+    expect((await server.post('/api/commit', { message: 'rename', paths: ['renamed.txt'] })).status).toBe(200);
+    expect(sh(repo, 'show', '--name-status', '-M', '--format=', 'HEAD').trim()).toMatch(/^R\d*\ta\.txt\trenamed\.txt$/);
+    expect(sh(repo, 'diff', '--cached', '--name-only').trim()).toBe('b.txt');
+  });
+
+  it('refuses a missing message, bad paths, unchanged files and conflicts without committing', async () => {
+    write(repo, 'a.txt', 'changed\n');
+    const before = sh(repo, 'rev-parse', 'HEAD').trim();
+    expect((await server.post('/api/commit', { message: '  ', paths: ['a.txt'] })).status).toBe(400);
+    for (const paths of [[], ['../x'], ['/etc/passwd'], 'a.txt', [42]]) {
+      expect((await server.post('/api/commit', { message: 'x', paths })).status, JSON.stringify(paths)).toBe(400);
+    }
+    const unchanged = await server.post('/api/commit', { message: 'x', paths: ['missing.txt'] });
+    expect(unchanged.status).toBe(409);
+    expect((await unchanged.json()).error).toMatch(/no changes/);
+    expect(sh(repo, 'rev-parse', 'HEAD').trim()).toBe(before);
+  });
+
+  it('refuses a file with a merge conflict', async () => {
+    sh(repo, 'switch', '-q', '-c', 'other');
+    write(repo, 'a.txt', 'other side\n');
+    sh(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-qam', 'other');
+    sh(repo, 'switch', '-q', 'main');
+    write(repo, 'a.txt', 'main side\n');
+    sh(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-qam', 'main');
+    try {
+      sh(repo, 'merge', 'other');
+    } catch {
+      // the conflict is the point of this test
+    }
+    const res = await server.post('/api/commit', { message: 'x', paths: ['a.txt'] });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/conflict/i);
+  });
+});
