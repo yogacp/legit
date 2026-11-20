@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-export const TOKEN_HEADER = 'x-lazygit-token';
+export const TOKEN_HEADER = 'x-legit-token';
 
 const digest = (value) => createHash('sha256').update(value).digest();
 

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Dialog from './Dialog.svelte';
   import DoctorDialog from './DoctorDialog.svelte';
+  import FolderPicker from './FolderPicker.svelte';
   import Icon from './Icon.svelte';
   import RepoView from './RepoView.svelte';
   import Workspace from './Workspace.svelte';
@@ -9,6 +10,7 @@
   import { cycleTheme, theme } from './lib/theme.svelte.js';
 
   const THEME_ICON = { system: 'desktop', light: 'sun', dark: 'moon' };
+  const COPYRIGHT = `Copyright © ${new Date().getFullYear()} Legit contributors All rights reserved.`;
   const KEYS = [
     ['Anywhere', [['?', 'Show this list'], ['t', 'Switch theme'], ['r', 'Refresh']]],
     ['Repositories', [['j / k, ↑ / ↓', 'Move in the list'], ['Enter / Space', 'Open the repository'], ['c', 'Go to the clone form']]],
@@ -77,8 +79,17 @@
     event.preventDefault();
   }
 
+  // FolderPicker shows the error when this throws
+  async function chooseWorkspace(path) {
+    await api.setWorkspace(path);
+    meta = await api.meta();
+    dialog = null;
+    if (repo) navigate(null);
+    workspace?.refresh();
+  }
+
   $effect(() => {
-    document.title = repo ? `${repo} · lazygit-ui` : 'Repositories · lazygit-ui';
+    document.title = repo ? `${repo} · Legit` : meta && !meta.root ? 'Choose workspace · Legit' : 'Repositories · Legit';
   });
 
   onMount(async () => {
@@ -105,19 +116,20 @@
 
 {#if unauthorized}
   <main class="gate">
-    <h1>Open lazygit-ui from its link</h1>
+    <h1>Open Legit from its link</h1>
     <p>
       This page needs the session token that the server prints in your terminal (or in <code>docker compose logs</code>) when it
       starts. Open that full link, which ends in <code>/?t=…</code>.
     </p>
   </main>
+  <footer class="copyright fixed">{COPYRIGHT}</footer>
 {:else}
   <div class="app">
     <a class="skip" href="#main" onclick={skipToContent}>Skip to content</a>
     <header class="top">
-      <a class="brand" href="/" onclick={(e) => (e.preventDefault(), navigate(null))} aria-label="lazygit-ui, all repositories">
+      <a class="brand" href="/" onclick={(e) => (e.preventDefault(), navigate(null))} aria-label="Legit, all repositories">
         <span class="brand-mark"><Icon name="git-branch" size={20} /></span>
-        <span class="wordmark">lazygit-ui</span>
+        <span class="wordmark"><span class="le">Le</span><span class="git">git</span></span>
       </a>
 
       <nav class="crumbs" aria-label="Location">
@@ -135,8 +147,15 @@
               <span class="sync"><Icon name="arrow-down" size={14} />{repoStatus.behind}<span class="sr-only"> commits behind upstream</span></span>
             {/if}
           {/if}
-        {:else if meta}
-          <code class="root" aria-current="page">{meta.root}</code>
+        {:else if meta?.root}
+          <code class="root" aria-current="page" title={meta.rootPath}>{meta.root}</code>
+          {#if meta.rootLocked}
+            <span class="locked" title="Set by the environment or the command line">fixed</span>
+          {:else}
+            <button class="change-root" type="button" onclick={() => (dialog = 'workspace')} aria-label="Change workspace folder" title="Change workspace folder">
+              <Icon name="folder" size={16} /><span class="change-text">Change</span>
+            </button>
+          {/if}
         {/if}
       </nav>
 
@@ -165,8 +184,17 @@
 
     {#if metaError}
       <main class="gate">
-        <h1>lazygit-ui could not start</h1>
+        <h1>Legit could not start</h1>
         <p role="alert">{metaError}</p>
+      </main>
+    {:else if meta && !meta.root}
+      <main class="first-run" id="main">
+        <h1>Choose your workspace folder</h1>
+        <p class="first-lead">
+          Legit lists the git repositories inside this folder and clones new ones into it. Pick the folder where you keep your projects; you can
+          change it later.
+        </p>
+        <FolderPicker onchoose={chooseWorkspace} onunauthorized={() => (unauthorized = true)} />
       </main>
     {:else if meta}
       {#if repo}
@@ -184,12 +212,14 @@
         <Workspace
           bind:this={workspace}
           root={meta.root}
+          rootKey={meta.rootPath}
           protocols={meta.protocols}
           onopen={navigate}
           onunauthorized={() => (unauthorized = true)}
         />
       {/if}
     {/if}
+    <footer class="copyright">{COPYRIGHT}</footer>
   </div>
 {/if}
 
@@ -209,14 +239,39 @@
   </Dialog>
 {:else if dialog === 'doctor'}
   <DoctorDialog {repo} onclose={() => (dialog = null)} onunauthorized={() => (unauthorized = true)} />
+{:else if dialog === 'workspace'}
+  <Dialog title="Change workspace folder" onclose={() => (dialog = null)} xl>
+    <FolderPicker
+      start={meta?.rootPath}
+      current={meta?.rootPath}
+      onchoose={chooseWorkspace}
+      oncancel={() => (dialog = null)}
+      onunauthorized={() => (unauthorized = true)}
+    />
+  </Dialog>
 {/if}
 
 <style>
   .app {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-columns: minmax(0, 1fr);
     height: 100dvh;
+  }
+  .copyright {
+    padding: 6px 16px 8px;
+    border-top: 1px solid var(--hairline);
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: center;
+  }
+  .copyright.fixed {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--canvas);
   }
   .skip {
     position: absolute;
@@ -259,6 +314,12 @@
     font-weight: 400;
     letter-spacing: -0.02em;
   }
+  .wordmark .le {
+    color: var(--brand);
+  }
+  .wordmark .git {
+    color: var(--ink);
+  }
   .crumbs {
     display: flex;
     flex: 1;
@@ -279,9 +340,50 @@
     text-decoration: none;
     transition: background-color var(--ease);
   }
-  .crumb-link:hover {
+  .crumb-link:hover,
+  .change-root:hover {
     background: var(--hairline-soft);
     color: var(--ink);
+  }
+  .change-root {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    min-height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--body);
+    font: 500 13px var(--sans);
+    cursor: pointer;
+    transition: background-color var(--ease);
+  }
+  .locked {
+    flex: none;
+    padding: 0 6px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-xs);
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .first-run {
+    width: min(760px, 100%);
+    margin: 0 auto;
+    padding: 40px 16px 24px;
+    overflow-y: auto;
+  }
+  .first-run h1 {
+    margin-bottom: 8px;
+    color: var(--ink);
+    font-size: 26px;
+    font-weight: 400;
+    letter-spacing: -0.325px;
+    line-height: 1.25;
+  }
+  .first-lead {
+    margin-bottom: 20px;
   }
   .repo-name,
   .root {
@@ -371,15 +473,20 @@
     }
     .wordmark,
     .crumb-text,
+    .change-text,
     .root {
       display: none;
     }
     .crumb-link,
-    .brand {
+    .brand,
+    .change-root {
       min-width: 44px;
       min-height: 44px;
       justify-content: center;
       padding: 0;
+    }
+    .first-run {
+      padding-top: 24px;
     }
   }
 </style>

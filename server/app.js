@@ -10,8 +10,9 @@ import { createJobRunner } from './jobs.js';
 import { checkRequest } from './security.js';
 import { HttpError, one } from './validate.js';
 import { createWorkspace } from './workspace.js';
+import { createRootManager } from './workspace-root.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const REPO_ROUTE_KEYS = new Set(Object.keys(createRoutes('.')));
 
 const MIME = {
@@ -36,7 +37,7 @@ const SECURITY_HEADERS = {
 const MAX_BODY_BYTES = 1024 * 1024;
 
 const defaultLog = (entry) =>
-  process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), service: 'lazygit-ui', ...entry })}\n`);
+  process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), service: 'legit', ...entry })}\n`);
 
 async function readJson(req) {
   const chunks = [];
@@ -60,7 +61,10 @@ async function readJson(req) {
 }
 
 export function createApp({
-  root: workspaceRoot,
+  root: workspaceRoot = null,
+  rootLocked = false,
+  home = homedir(),
+  envFile = null,
   token,
   hosts,
   distDir,
@@ -68,21 +72,41 @@ export function createApp({
   cloneProtocols = DEFAULT_PROTOCOLS,
   cloneTimeoutMs,
 }) {
-  const workspace = createWorkspace(workspaceRoot);
+  let workspace = workspaceRoot ? createWorkspace(workspaceRoot) : null;
+  const rootManager = createRootManager({ home, locked: rootLocked, envFile });
+  const requireWorkspace = () => {
+    if (!workspace) throw new HttpError(409, 'Choose a workspace folder first');
+    return workspace;
+  };
   const runner = createJobRunner({ timeoutMs: cloneTimeoutMs, log });
-  const cloner = createCloner({ workspace, protocols: cloneProtocols, runner });
+  const cloner = createCloner({ getWorkspace: requireWorkspace, protocols: cloneProtocols, runner });
   const repoRoutes = new Map();
-  const home = homedir();
-  const displayRoot = workspace.root.startsWith(home + sep) ? `~${workspace.root.slice(home.length)}` : workspace.root;
 
   const globalRoutes = {
-    'GET /api/meta': async () => ({ version: VERSION, root: displayRoot, protocols: cloneProtocols }),
-    'GET /api/repos': async () => ({ repos: await workspace.list() }),
+    'GET /api/meta': async () => ({
+      version: VERSION,
+      root: workspace ? rootManager.display(workspace.root) : null,
+      rootPath: workspace?.root ?? null,
+      rootLocked,
+      protocols: cloneProtocols,
+    }),
+    'GET /api/repos': async () => ({ repos: await requireWorkspace().list() }),
     'GET /api/doctor': async ({ query }) => {
-      const system = await systemChecks({ root: workspace.root });
+      const system = await systemChecks({ root: workspace?.root ?? null });
       if (!query.has('repo')) return { system, repo: null };
-      const repo = await workspace.resolveRepo(one(query, 'repo'));
+      const repo = await requireWorkspace().resolveRepo(one(query, 'repo'));
       return { system, repo: await repoChecks(repo, { deep: query.get('deep') === '1' }) };
+    },
+    'GET /api/fs/dirs': async ({ query }) => rootManager.browse(query.has('path') ? one(query, 'path') : null),
+    'GET /api/fs/suggestions': async () => ({ home: rootManager.home, suggestions: rootManager.suggestions() }),
+    'POST /api/fs/mkdir': async ({ body }) => rootManager.mkdir(body.parent, body.name),
+    'POST /api/workspace': async ({ body }) => {
+      if (runner.status().status === 'running') throw new HttpError(409, 'Wait for the running clone, fetch, pull or push to finish');
+      const real = rootManager.set(body.path);
+      workspace = createWorkspace(real);
+      repoRoutes.clear();
+      log({ level: 'info', event: 'workspace_changed' });
+      return { root: rootManager.display(real), rootPath: real };
     },
     'GET /api/job': async () => runner.status(),
     'POST /api/job/cancel': async () => runner.cancel(),
@@ -95,7 +119,7 @@ export function createApp({
     const key = `${method} ${pathname}`;
     if (Object.hasOwn(globalRoutes, key)) return globalRoutes[key];
     if (REPO_ROUTE_KEYS.has(key)) {
-      const repo = await workspace.resolveRepo(one(query, 'repo'));
+      const repo = await requireWorkspace().resolveRepo(one(query, 'repo'));
       if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols }));
       return repoRoutes.get(repo)[key];
     }

@@ -43,8 +43,8 @@ export function write(dir, name, content) {
   writeFileSync(full, content);
 }
 
-export async function startServer(repoOrRoot, { root, repoName, ...options } = {}) {
-  const workspaceRoot = root ?? dirname(repoOrRoot);
+export async function startServer(repoOrRoot, { root, repoName, unconfigured = false, ...options } = {}) {
+  const workspaceRoot = unconfigured ? null : (root ?? dirname(repoOrRoot));
   const repo = repoName === undefined ? basename(repoOrRoot) : repoName;
   const hosts = new Set();
   const dist = mkdtempSync(join(tmpdir(), 'lazygit-ui-dist-'));
@@ -69,7 +69,7 @@ export async function startServer(repoOrRoot, { root, repoName, ...options } = {
     fetch(base + withRepo(path), {
       method,
       headers: {
-        ...(token ? { 'x-lazygit-token': token } : {}),
+        ...(token ? { 'x-legit-token': token } : {}),
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         ...headers,
       },

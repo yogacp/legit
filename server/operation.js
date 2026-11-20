@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { git } from './git.js';
 
@@ -17,6 +17,20 @@ export async function detectOperations(repo) {
   if (code !== 0) return [];
   const paths = stdout.split('\n');
   return OPERATION_FILES.filter((_, i) => paths[i] && existsSync(resolve(repo, paths[i].trim())));
+}
+
+export async function gitPath(repo, name) {
+  const { stdout, code } = await git(repo, ['rev-parse', '--git-path', name], { raw: true });
+  return code === 0 && stdout.trim() !== '' ? resolve(repo, stdout.trim()) : null;
+}
+
+// A rebase that stopped on an "edit" line (not on a conflict) leaves rebase-merge/amend behind
+export async function detectEditStop(repo) {
+  const amend = await gitPath(repo, 'rebase-merge/amend');
+  if (!amend || !existsSync(amend)) return null;
+  const stopped = await gitPath(repo, 'rebase-merge/stopped-sha');
+  const hash = stopped && existsSync(stopped) ? readFileSync(stopped, 'utf8').trim() : readFileSync(amend, 'utf8').trim();
+  return { hash };
 }
 
 export async function lockExists(repo) {
