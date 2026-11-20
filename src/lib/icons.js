@@ -27,8 +27,16 @@ import trash from '@phosphor-icons/core/regular/trash.svg?raw';
 import warning from '@phosphor-icons/core/regular/warning.svg?raw';
 import xCircle from '@phosphor-icons/core/regular/x-circle.svg?raw';
 import magnifyingGlass from '@phosphor-icons/core/regular/magnifying-glass.svg?raw';
+import appWindow from '@phosphor-icons/core/regular/app-window.svg?raw';
+import clockCounterClockwise from '@phosphor-icons/core/regular/clock-counter-clockwise.svg?raw';
+import eraser from '@phosphor-icons/core/regular/eraser.svg?raw';
+import x from '@phosphor-icons/core/regular/x.svg?raw';
 
 export const icons = {
+  'app-window': appWindow,
+  'clock-counter-clockwise': clockCounterClockwise,
+  eraser,
+  x,
   'arrow-clockwise': arrowClockwise,
   'arrow-down': arrowDown,
   'arrow-undo': arrowUndoLeft,

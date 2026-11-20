@@ -1,18 +1,35 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Dialog from './Dialog.svelte';
   import DoctorDialog from './DoctorDialog.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import Icon from './Icon.svelte';
+  import RepoPicker from './RepoPicker.svelte';
   import RepoView from './RepoView.svelte';
+  import TabBar from './TabBar.svelte';
   import Workspace from './Workspace.svelte';
-  import { api, errorText, initToken } from './lib/api.js';
+  import { api, errorText, initToken, openRepoWindow } from './lib/api.js';
+  import { closeTab, openTab, parseRecent, parseTabs, pushRecent, tabAt, updateTab } from './lib/tabs.js';
   import { cycleTheme, theme } from './lib/theme.svelte.js';
+
+  // A link that still carries the token (npm start, or "open in a new window") starts with a fresh set of tabs;
+  // sessionStorage copied from the opening window would otherwise bring its tabs along
+  const FRESH_LINK = new URL(window.location.href).searchParams.has('t');
+  const BLOCKED = 'The browser blocked the new window. Allow pop-ups for this page, then try again.';
 
   const THEME_ICON = { system: 'desktop', light: 'sun', dark: 'moon' };
   const COPYRIGHT = `Copyright © ${new Date().getFullYear()} Legit contributors All rights reserved.`;
   const KEYS = [
     ['Anywhere', [['?', 'Show this list'], ['t', 'Switch theme'], ['r', 'Refresh']]],
+    [
+      'Tabs',
+      [
+        ['o', 'Open a repository in a new tab'],
+        ['Shift 1 – 9', 'Go to tab 1 – 9'],
+        ['← / →, Enter', 'Move between tabs and open one (in the tab bar)'],
+        ['Delete', 'Close the focused tab (in the tab bar)'],
+      ],
+    ],
     [
       'Repositories',
       [
@@ -51,24 +68,121 @@
   let unauthorized = $state(false);
   let meta = $state(null);
   let metaError = $state('');
-  let repo = $state(readRepo());
+  let tabState = $state({ tabs: [], active: readRepo() });
+  let recent = $state([]);
+  let picker = $state(null);
+  let pickerReturnFocus = null;
   let repoStatus = $state(null);
   let dialog = $state(null);
   let repoView = $state();
   let workspace = $state();
 
+  const repo = $derived(tabState.active);
+  const activeTab = $derived(tabState.tabs.find((t) => t.repo === repo));
+  const rootName = $derived(meta?.root ? meta.root.split(/[\\/]/).filter(Boolean).pop() ?? meta.root : '');
+  const tabsKey = $derived(meta?.rootPath ? `legit-tabs:${meta.rootPath}` : null);
+  const recentKey = $derived(meta?.rootPath ? `legit-recent:${meta.rootPath}` : null);
+
   function readRepo() {
     return new URL(window.location.href).searchParams.get('repo');
   }
 
-  function navigate(name) {
-    const url = new URL(window.location.href);
-    if (name) url.searchParams.set('repo', name);
-    else url.searchParams.delete('repo');
-    window.history.pushState(null, '', `${url.pathname}${url.search}`);
-    repo = name;
-    repoStatus = null;
+  // Storage can be unavailable (private windows, blocked site data); tabs then last for this page only
+  function readStored(storage, key) {
+    try {
+      return key ? storage.getItem(key) : null;
+    } catch {
+      return null;
+    }
   }
+
+  function writeStored(storage, key, value) {
+    try {
+      if (key) storage.setItem(key, value);
+    } catch {
+      // Same as above: nothing to keep, the page still works
+    }
+  }
+
+  function loadTabs() {
+    const saved = FRESH_LINK ? { tabs: [], active: null } : parseTabs(readStored(sessionStorage, tabsKey));
+    const fromUrl = readRepo();
+    tabState = fromUrl ? openTab(saved, fromUrl) : { ...saved, active: null };
+    recent = parseRecent(readStored(localStorage, recentKey));
+  }
+
+  function syncUrl() {
+    const url = new URL(window.location.href);
+    if (repo) url.searchParams.set('repo', repo);
+    else url.searchParams.delete('repo');
+    if (`${url.pathname}${url.search}` !== `${window.location.pathname}${window.location.search}`) {
+      window.history.pushState(null, '', `${url.pathname}${url.search}`);
+    }
+  }
+
+  function navigate(name) {
+    if (name === repo) return;
+    tabState = name ? openTab(tabState, name) : { ...tabState, active: null };
+    repoStatus = null;
+    syncUrl();
+  }
+
+  function closeRepoTab(name) {
+    const before = repo;
+    tabState = closeTab(tabState, name);
+    if (repo !== before) repoStatus = null;
+    syncUrl();
+  }
+
+  function saveTabState(name, state) {
+    const tab = tabState.tabs.find((t) => t.repo === name);
+    if (!tab || (tab.mode === state.mode && tab.draft === state.draft)) return;
+    tabState = updateTab(tabState, name, state);
+  }
+
+  function openPicker(target) {
+    if (!meta?.root) return;
+    pickerReturnFocus = document.activeElement;
+    recent = parseRecent(readStored(localStorage, recentKey));
+    picker = target;
+  }
+
+  // The picker is removed from the DOM rather than closed, so focus is put back by hand
+  async function closePicker() {
+    const back = pickerReturnFocus;
+    picker = null;
+    pickerReturnFocus = null;
+    await tick();
+    if (back instanceof HTMLElement && back.isConnected && !document.activeElement?.closest('main, .repo-view')) back.focus();
+  }
+
+  function chooseFromPicker(name, { inWindow }) {
+    if (inWindow) {
+      if (!openRepoWindow(name)) return BLOCKED;
+      closePicker();
+      return null;
+    }
+    picker = null;
+    pickerReturnFocus = null;
+    navigate(name);
+    return null;
+  }
+
+  function clearRecent() {
+    recent = [];
+    writeStored(localStorage, recentKey, '[]');
+  }
+
+  $effect(() => {
+    writeStored(sessionStorage, tabsKey, JSON.stringify(tabState));
+  });
+
+  // Recent is shared by every window of this workspace, so merge with what the others wrote
+  $effect(() => {
+    if (!repo || !recentKey) return;
+    const next = pushRecent(parseRecent(readStored(localStorage, recentKey)), repo);
+    writeStored(localStorage, recentKey, JSON.stringify(next));
+  });
 
   function refresh() {
     (repo ? repoView : workspace)?.refresh();
@@ -83,8 +197,15 @@
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     if (dialog || document.querySelector('dialog[open]')) return;
     if (event.target instanceof HTMLElement && event.target.matches('input, textarea, select')) return;
-    if (event.key === '?') dialog = 'help';
+    // event.code, because Shift turns the digit into "!", "@", … depending on the keyboard layout
+    const digit = /^Digit([1-9])$/.exec(event.code);
+    if (event.shiftKey && digit) {
+      const target = tabAt(tabState, Number(digit[1]));
+      if (!target) return;
+      navigate(target);
+    } else if (event.key === '?') dialog = 'help';
     else if (event.key === 't') cycleTheme();
+    else if (event.key === 'o' && meta?.root) openPicker('tab');
     else return;
     event.preventDefault();
   }
@@ -95,6 +216,7 @@
     meta = await api.meta();
     dialog = null;
     if (repo) navigate(null);
+    loadTabs();
     workspace?.refresh();
   }
 
@@ -111,6 +233,7 @@
     }
     try {
       meta = await api.meta();
+      loadTabs();
     } catch (error) {
       if (error.status === 401) unauthorized = true;
       else metaError = errorText(error);
@@ -121,7 +244,8 @@
 <svelte:window
   onkeydown={onWindowKey}
   onpopstate={() => {
-    repo = readRepo();
+    const fromUrl = readRepo();
+    tabState = fromUrl ? openTab(tabState, fromUrl) : { ...tabState, active: null };
     repoStatus = null;
   }}
 />
@@ -149,15 +273,6 @@
           <a class="crumb-link" href="/" onclick={(e) => (e.preventDefault(), navigate(null))}>
             <Icon name="caret-left" size={16} /><span class="crumb-text">Repositories</span>
           </a>
-          <code class="repo-name" aria-current="page" title={repo}>{repo}</code>
-          {#if repoStatus}
-            {#if repoStatus.ahead > 0}
-              <span class="sync"><Icon name="arrow-up" size={14} />{repoStatus.ahead}<span class="sr-only"> commits ahead of upstream</span></span>
-            {/if}
-            {#if repoStatus.behind > 0}
-              <span class="sync"><Icon name="arrow-down" size={14} />{repoStatus.behind}<span class="sr-only"> commits behind upstream</span></span>
-            {/if}
-          {/if}
         {:else if meta?.root}
           <code class="root" aria-current="page" title={meta.rootPath}>{meta.root}</code>
           {#if meta.rootLocked}
@@ -193,6 +308,20 @@
       </div>
     </header>
 
+    <div class="tabs-row">
+      {#if meta?.root && !metaError}
+        <TabBar
+          tabs={tabState.tabs}
+          active={repo}
+          {rootName}
+          onactivate={navigate}
+          onclose={closeRepoTab}
+          onnew={() => openPicker('tab')}
+          onnewwindow={() => openPicker('window')}
+        />
+      {/if}
+    </div>
+
     {#if metaError}
       <main class="gate">
         <h1>Legit could not start</h1>
@@ -213,9 +342,12 @@
           <RepoView
             bind:this={repoView}
             {repo}
+            initialMode={activeTab?.mode}
+            initialDraft={activeTab?.draft}
             onstatus={(s) => (repoStatus = s)}
+            ontabstate={saveTabState}
             onunauthorized={() => (unauthorized = true)}
-            onclose={() => navigate(null)}
+            onclose={() => closeRepoTab(repo)}
             ondoctor={() => (dialog = 'doctor')}
           />
         {/key}
@@ -262,10 +394,23 @@
   </Dialog>
 {/if}
 
+{#if picker}
+  <RepoPicker
+    target={picker}
+    openRepos={tabState.tabs.map((t) => t.repo)}
+    {recent}
+    {rootName}
+    onchoose={chooseFromPicker}
+    onclearrecent={clearRecent}
+    onclose={closePicker}
+    onunauthorized={() => (unauthorized = true)}
+  />
+{/if}
+
 <style>
   .app {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-columns: minmax(0, 1fr);
     height: 100dvh;
   }
@@ -396,24 +541,16 @@
   .first-lead {
     margin-bottom: 20px;
   }
-  .repo-name,
   .root {
     min-width: 0;
     overflow: hidden;
-    color: var(--ink);
+    color: var(--body);
     font-size: 13px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .root {
-    color: var(--body);
-  }
-  .sync {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    color: var(--body);
-    font: 400 12px var(--mono);
+  .tabs-row {
+    min-width: 0;
   }
   .tools {
     display: flex;
