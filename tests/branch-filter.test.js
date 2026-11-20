@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { branchOptions, localNameOf } from '../src/lib/branch-filter.js';
+import { branchOptions, localNameOf, newBranchName } from '../src/lib/branch-filter.js';
 
 const local = [{ name: 'main', current: true }, { name: 'feature/Login' }, { name: 'fix/typo' }];
 const remote = [
@@ -25,6 +25,16 @@ describe('branchOptions', () => {
   it('can match on the remote name, and returns empty groups when nothing matches', () => {
     expect(names(branchOptions(local, remote, 'upstream').remote)).toEqual(['upstream/release']);
     expect(branchOptions(local, remote, 'nothing-like-this')).toEqual({ local: [], remote: [] });
+  });
+
+  it('offers a new branch name only when the text does not name an existing branch', () => {
+    expect(newBranchName(local, remote, '  feature/signup ')).toBe('feature/signup');
+    expect(newBranchName(local, remote, '')).toBeNull();
+    expect(newBranchName(local, remote, '   ')).toBeNull();
+    expect(newBranchName(local, remote, 'fix/typo')).toBeNull();
+    expect(newBranchName(local, remote, 'upstream/release')).toBeNull();
+    expect(newBranchName(local, remote, 'release')).toBeNull();
+    expect(newBranchName(local, remote, 'Fix/Typo')).toBe('Fix/Typo');
   });
 
   it('derives the local name from a remote branch, keeping slashes after the remote', () => {
