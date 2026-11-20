@@ -1,10 +1,23 @@
 <script>
   import { onMount, tick } from 'svelte';
+  import CloneForm from './CloneForm.svelte';
   import Icon from './Icon.svelte';
   import { api, errorText } from './lib/api.js';
+  import { cloneUrlFromQuery } from './lib/remote.js';
   import { pickerSections } from './lib/tabs.js';
 
-  let { target = 'tab', openRepos = [], recent = [], rootName, onchoose, onclearrecent, onclose, onunauthorized } = $props();
+  let {
+    target = 'tab',
+    openRepos = [],
+    recent = [],
+    rootName,
+    root,
+    protocols = ['https', 'ssh'],
+    onchoose,
+    onclearrecent,
+    onclose,
+    onunauthorized,
+  } = $props();
 
   const LISTBOX_ID = 'repo-picker-list';
 
@@ -16,14 +29,21 @@
   let error = $state('');
   let query = $state('');
   let active = $state(0);
+  let view = $state('list');
+  let cloneUrl = $state('');
 
   const title = $derived(target === 'window' ? 'Open a repository in a new window' : 'Open a repository in a new tab');
   const sections = $derived(pickerSections(repos, recent, query));
+  const cloneSuggestion = $derived(cloneUrlFromQuery(query, protocols));
   const options = $derived([
+    { kind: 'clone', url: cloneSuggestion },
     ...sections.recent.map((repo) => ({ kind: 'recent', repo })),
     ...(sections.recent.length > 0 && query.trim() === '' ? [{ kind: 'clear' }] : []),
     ...sections.groups.flatMap((g) => g.repos.map((repo) => ({ kind: 'repo', repo, folder: g.folder }))),
   ]);
+  const repoCount = $derived(options.length - 1);
+  // The clone row is always first, but plain searches start on the first repository so Enter keeps opening repositories
+  const firstActive = $derived(cloneSuggestion || repoCount === 0 ? 0 : 1);
   const optionIndex = (option) => options.indexOf(option);
   const shortName = (repo) => (repo === '.' ? rootName : repo.slice(repo.lastIndexOf('/') + 1));
   const isOpen = (repo) => target === 'tab' && openRepos.includes(repo);
@@ -38,19 +58,43 @@
       error = errorText(failure);
     } finally {
       loading = false;
+      active = firstActive;
     }
   });
 
+  function open(repo, inWindow) {
+    const problem = onchoose(repo, { inWindow });
+    if (problem) error = problem;
+  }
+
+  async function showClone(url) {
+    cloneUrl = url ?? '';
+    error = '';
+    view = 'clone';
+  }
+
+  async function showList() {
+    view = 'list';
+    error = '';
+    await tick();
+    input?.focus();
+  }
+
   function choose(option, { inWindow = target === 'window' } = {}) {
     if (!option) return;
+    if (option.kind === 'clone') return showClone(option.url);
     if (option.kind === 'clear') {
       onclearrecent();
-      active = 0;
+      active = firstActive;
       input?.focus();
       return;
     }
-    const problem = onchoose(option.repo, { inWindow });
-    if (problem) error = problem;
+    open(option.repo, inWindow);
+  }
+
+  // Opens what this picker cloned; a clone that was already running elsewhere only offers the button
+  function onCloned(folder, { startedHere }) {
+    if (startedHere) open(folder, target === 'window');
   }
 
   async function move(index) {
@@ -71,61 +115,92 @@
 
 <dialog bind:this={element} class="picker" aria-labelledby="picker-title" {onclose}>
   <h2 class="sr-only" id="picker-title">{title}</h2>
-  <div class="search">
-    <span class="search-icon" aria-hidden="true"><Icon name="magnifying-glass" size={18} /></span>
-    <label class="sr-only" for="picker-search">Find a repository</label>
-    <input
-      bind:this={input}
-      bind:value={query}
-      id="picker-search"
-      type="text"
-      role="combobox"
-      aria-expanded="true"
-      aria-controls={LISTBOX_ID}
-      aria-autocomplete="list"
-      aria-activedescendant={options[active] ? `picker-option-${active}` : undefined}
-      placeholder={target === 'window' ? 'Find a repository to open in a new window' : 'Find a repository to open in a new tab'}
-      autocomplete="off"
-      autocapitalize="off"
-      spellcheck="false"
-      oninput={() => (active = 0)}
-      {onkeydown}
-    />
-  </div>
-
-  <div class="list" id={LISTBOX_ID} role="listbox" aria-label="Repositories" bind:this={listbox}>
-    {#if sections.recent.length > 0}
-      <div role="group" aria-labelledby="picker-group-recent">
-        <div class="group-label" id="picker-group-recent" role="presentation">Recent</div>
-        {#each options.filter((o) => o.kind === 'recent' || o.kind === 'clear') as option (option.kind + (option.repo ?? ''))}
-          {@render row(option)}
-        {/each}
+  {#if view === 'clone'}
+    <div class="clone-head">
+      <button class="back" type="button" onclick={showList} aria-label="Back to the repository list">
+        <Icon name="caret-left" size={18} />
+      </button>
+      <div class="clone-title">
+        <h3>Clone a repository</h3>
+        <span class="clone-target">Opens in a new {target === 'window' ? 'window' : 'tab'} when it finishes</span>
       </div>
+    </div>
+    <div class="clone-body">
+      <p class="clone-lead">Copies a remote repository into <code>{root}</code>. Private repositories use the credentials already saved in git on this computer.</p>
+      <CloneForm
+        {root}
+        {protocols}
+        initialUrl={cloneUrl}
+        autofocus
+        openLabel={target === 'window' ? 'Open in a new window' : 'Open in a new tab'}
+        ondone={onCloned}
+        onopen={(folder) => open(folder, target === 'window')}
+        {onunauthorized}
+      />
+    </div>
+    {#if error}
+      <p class="error" role="alert">{error}</p>
     {/if}
-    {#each sections.groups as group, g (group.folder ?? '')}
-      <div role="group" aria-labelledby="picker-group-{g}">
-        <div class="group-label" id="picker-group-{g}" role="presentation">{group.folder ?? 'Workspace'}</div>
-        {#each options.filter((o) => o.kind === 'repo' && o.folder === group.folder) as option (option.repo)}
-          {@render row(option)}
-        {/each}
-      </div>
-    {/each}
-    {#if loading}
-      <p class="status">Loading repositories…</p>
-    {:else if options.length === 0 && !error}
-      <p class="status">{query.trim() ? `No repository matches “${query.trim()}”.` : 'No repositories in this workspace yet.'}</p>
-    {/if}
-  </div>
+  {:else}
+    <div class="search">
+      <span class="search-icon" aria-hidden="true"><Icon name="magnifying-glass" size={18} /></span>
+      <label class="sr-only" for="picker-search">Find a repository or paste a URL to clone</label>
+      <input
+        bind:this={input}
+        bind:value={query}
+        id="picker-search"
+        type="text"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls={LISTBOX_ID}
+        aria-autocomplete="list"
+        aria-activedescendant={options[active] ? `picker-option-${active}` : undefined}
+        placeholder={target === 'window' ? 'Find a repository to open in a new window, or paste a URL' : 'Find a repository to open in a new tab, or paste a URL'}
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        oninput={() => (active = firstActive)}
+        {onkeydown}
+      />
+    </div>
 
-  {#if error}
-    <p class="error" role="alert">{error}</p>
+    <div class="list" id={LISTBOX_ID} role="listbox" aria-label="Repositories" bind:this={listbox}>
+      <div class="actions-group">
+        {@render row(options[0])}
+      </div>
+      {#if sections.recent.length > 0}
+        <div role="group" aria-labelledby="picker-group-recent">
+          <div class="group-label" id="picker-group-recent" role="presentation">Recent</div>
+          {#each options.filter((o) => o.kind === 'recent' || o.kind === 'clear') as option (option.kind + (option.repo ?? ''))}
+            {@render row(option)}
+          {/each}
+        </div>
+      {/if}
+      {#each sections.groups as group, g (group.folder ?? '')}
+        <div role="group" aria-labelledby="picker-group-{g}">
+          <div class="group-label" id="picker-group-{g}" role="presentation">{group.folder ?? 'Workspace'}</div>
+          {#each options.filter((o) => o.kind === 'repo' && o.folder === group.folder) as option (option.repo)}
+            {@render row(option)}
+          {/each}
+        </div>
+      {/each}
+      {#if loading}
+        <p class="status">Loading repositories…</p>
+      {:else if repoCount === 0 && !error && !cloneSuggestion}
+        <p class="status">{query.trim() ? `No repository matches “${query.trim()}”.` : 'No repositories in this workspace yet.'}</p>
+      {/if}
+    </div>
+
+    {#if error}
+      <p class="error" role="alert">{error}</p>
+    {/if}
+    <p class="foot" aria-hidden="true">
+      <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+      <span><kbd>Enter</kbd> {target === 'window' ? 'new window' : 'new tab'}</span>
+      {#if target === 'tab'}<span><kbd>Shift Enter</kbd> new window</span>{/if}
+      <span><kbd>Esc</kbd> close</span>
+    </p>
   {/if}
-  <p class="foot" aria-hidden="true">
-    <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
-    <span><kbd>Enter</kbd> {target === 'window' ? 'new window' : 'new tab'}</span>
-    {#if target === 'tab'}<span><kbd>Shift Enter</kbd> new window</span>{/if}
-    <span><kbd>Esc</kbd> close</span>
-  </p>
 </dialog>
 
 {#snippet row(option)}
@@ -142,7 +217,15 @@
     onpointermove={() => (active = index)}
     onclick={(e) => choose(option, e.shiftKey ? { inWindow: true } : undefined)}
   >
-    {#if option.kind === 'clear'}
+    {#if option.kind === 'clone'}
+      <span class="icon" aria-hidden="true"><Icon name="download-simple" size={18} /></span>
+      {#if option.url}
+        <span class="name plain">Clone</span>
+        <span class="path url">{option.url}</span>
+      {:else}
+        <span class="name plain">Clone a repository…</span>
+      {/if}
+    {:else if option.kind === 'clear'}
       <span class="icon" aria-hidden="true"><Icon name="eraser" size={18} /></span>
       <span class="name plain">Clear recent repositories</span>
     {:else}
@@ -243,6 +326,66 @@
     font-variant-ligatures: none;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .actions-group {
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .clone-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    min-height: 60px;
+    padding: 8px 18px 8px 8px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .clone-head h3 {
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 500;
+  }
+  .clone-title {
+    display: grid;
+    min-width: 0;
+  }
+  .clone-target {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--body);
+    cursor: pointer;
+  }
+  .back:hover {
+    background: var(--hairline-soft);
+    color: var(--ink);
+  }
+  .clone-body {
+    flex: 1;
+    min-height: 0;
+    padding: 20px 24px 24px;
+    overflow-y: auto;
+  }
+  .clone-lead {
+    margin-bottom: 20px;
+    font-size: 13px;
+  }
+  .clone-lead code {
+    color: var(--ink);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .path.url {
+    color: var(--ink);
   }
   .name.plain {
     color: var(--body);
