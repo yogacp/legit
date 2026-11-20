@@ -4,7 +4,8 @@
   import Icon from './Icon.svelte';
   import { errorText } from './lib/api.js';
 
-  let { repoApi, base, onclose, ondone, onunauthorized } = $props();
+  // marked: commits selected in History; a bar applies one action to all of them
+  let { repoApi, base, marked = [], onclose, ondone, onunauthorized } = $props();
 
   const ACTIONS = [
     ['pick', 'Pick', 'Keep the commit as it is'],
@@ -53,6 +54,12 @@
     }
     return result;
   });
+
+  const markedCount = $derived(rows.filter((row) => marked.includes(row.hash)).length);
+
+  function markAll(action) {
+    for (const row of rows) if (marked.includes(row.hash)) row.action = action;
+  }
 
   const firstKept = $derived(rows.find((row) => row.action !== 'drop'));
   const orphanMeld = $derived(firstKept && MELD.has(firstKept.action) ? firstKept : null);
@@ -187,6 +194,15 @@
         </p>
       {/if}
 
+      {#if markedCount > 0}
+        <div class="marked-bar" role="group" aria-label="Commits selected in History">
+          <span>{markedCount} commit{markedCount === 1 ? '' : 's'} selected in History, highlighted below. Set them all to:</span>
+          {#each [['squash', 'Squash'], ['fixup', 'Fixup'], ['drop', 'Drop'], ['pick', 'Pick']] as [action, label]}
+            <button class="btn small" type="button" onclick={() => markAll(action)}>{label}</button>
+          {/each}
+        </div>
+      {/if}
+
       <ol class="rows" bind:this={list} ondragover={(e) => dragFrom !== null && e.preventDefault()} ondrop={onDrop} aria-label="Commits to rebase, oldest first">
         {#each rows as row, index (row.hash)}
           {@const chain = chains.get(index)}
@@ -200,6 +216,7 @@
             class:drop-before={dropAt === index}
             class:drop-after={dropAt === rows.length && index === rows.length - 1}
             class:dragging={dragFrom === index}
+            class:marked={marked.includes(row.hash)}
             draggable="true"
             ondragstart={(e) => onDragStart(e, index)}
             ondragover={(e) => onDragOver(e, index)}
@@ -344,6 +361,20 @@
   }
   .row.drop-after::after {
     bottom: -5px;
+  }
+  .marked-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin-bottom: 12px;
+    font-size: 13px;
+  }
+  .marked-bar span {
+    margin-right: 4px;
+  }
+  .row.marked {
+    box-shadow: inset 3px 0 0 var(--brand);
   }
   .row.meld {
     margin-left: 28px;
