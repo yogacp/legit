@@ -78,7 +78,7 @@
       y,
       label: `Actions for ${row.node.path}`,
       items: [
-        { label: 'Open', hint: 'Enter', onselect: () => onopen(row.node.path) },
+        { label: 'Open in a new tab', hint: 'Enter', onselect: () => onopen(row.node.path) },
         { label: 'Open in a new window', hint: 'Shift Enter', onselect: () => openInWindow(row.node.path) },
       ],
     };
