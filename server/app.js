@@ -5,7 +5,8 @@ import { homedir } from 'node:os';
 import { extname, resolve, sep } from 'node:path';
 import { createRoutes } from './api.js';
 import { createCloner, DEFAULT_PROTOCOLS } from './clone.js';
-import { repoChecks, systemChecks } from './doctor.js';
+import { parseGitVersion, repoChecks, systemChecks } from './doctor.js';
+import { git } from './git.js';
 import { createJobRunner } from './jobs.js';
 import { checkRequest } from './security.js';
 import { HttpError, one } from './validate.js';
@@ -72,8 +73,15 @@ export function createApp({
   cloneProtocols = DEFAULT_PROTOCOLS,
   cloneTimeoutMs,
   sharedPlaces = null,
+  dataDir = null,
 }) {
   let workspace = workspaceRoot ? createWorkspace(workspaceRoot) : null;
+  // Asked once per server start; git does not change while Legit runs
+  let gitVersion = null;
+  const readGitVersion = () =>
+    (gitVersion ??= git(home, ['--version'], { raw: true })
+      .then((result) => parseGitVersion(result.stdout)?.join('.') ?? null)
+      .catch(() => null));
   const rootManager = createRootManager({ home, locked: rootLocked, envFile, sharedPlaces });
   const requireWorkspace = () => {
     if (!workspace) throw new HttpError(409, 'Choose a workspace folder first');
@@ -90,6 +98,9 @@ export function createApp({
       rootPath: workspace?.root ?? null,
       rootLocked,
       protocols: cloneProtocols,
+      node: process.versions.node,
+      git: await readGitVersion(),
+      dataDir,
     }),
     'GET /api/repos': async () => ({ repos: await requireWorkspace().list() }),
     'GET /api/doctor': async ({ query }) => {

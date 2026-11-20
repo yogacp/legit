@@ -60,6 +60,7 @@ const server = createApp({
   distDir,
   cloneProtocols: config.cloneProtocols,
   cloneTimeoutMs: config.cloneTimeoutMs,
+  dataDir: DATA_DIR,
 });
 
 server.on('error', async (error) => {

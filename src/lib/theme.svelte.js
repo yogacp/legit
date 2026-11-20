@@ -19,7 +19,12 @@ export function applyTheme() {
 }
 
 export function cycleTheme() {
-  theme.mode = MODES[(MODES.indexOf(theme.mode) + 1) % MODES.length];
+  setTheme(MODES[(MODES.indexOf(theme.mode) + 1) % MODES.length]);
+}
+
+export function setTheme(mode) {
+  if (!MODES.includes(mode)) return;
+  theme.mode = mode;
   try {
     localStorage.setItem(KEY, theme.mode);
   } catch {

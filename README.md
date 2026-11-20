@@ -109,6 +109,10 @@ The buttons above every repository run in the background with progress and **Can
 - **Push** pushes the current branch to its upstream, or to `origin` with `--set-upstream` the first time. The menu next to it adds **Push with all tags** and **Force push (with lease)**, which uses `--force-with-lease`, needs you to type the branch name, and is never available for `main` or `master`.
 - Private remotes over HTTPS use your credential manager, exactly as in a terminal. Inside Docker there is none, so use SSH there.
 
+## Settings
+
+The gear button next to Help opens Settings; in the desktop app also **Legit › Settings…** (`⌘,`) on macOS and **File › Settings…** (`Ctrl+,`) on Windows and Linux. It holds the theme (System, Light, Dark), the workspace folder with **Change** (unless it is fixed by the environment or the command line), the keyboard shortcuts, and **About**: the Legit, Node.js and git versions and the folder where Legit keeps its settings. `Esc` or the close button returns to where you were; the address `?settings` opens it directly. The footer always shows the Legit version.
+
 ## Doctor
 
 ```bash
