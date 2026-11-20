@@ -23,15 +23,8 @@ function hunkRef(body) {
 
 const STALE = 'The file changed since it was shown. Refresh and try again.';
 
-export function actionRoutes({ repo, run, out, exclusive, currentBranch, resolveCommit, parentsOf, baseOf, switchBranch }) {
+export function actionRoutes({ repo, run, out, exclusive, currentBranch, resolveCommit, parentsOf, baseOf, switchBranch, checkRefName }) {
   const ok = { ok: true };
-
-  async function checkRefName(kind, name) {
-    safeBranchName(name);
-    const valid = await run(['check-ref-format', `refs/${kind}/${name}`], { ok: [0, 1] });
-    if (valid.code !== 0) throw new HttpError(400, `"${name}" is not a valid ${kind === 'tags' ? 'tag' : 'branch'} name`);
-    return name;
-  }
 
   async function requireBranch() {
     const branch = await currentBranch();
