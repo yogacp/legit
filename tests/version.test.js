@@ -31,6 +31,14 @@ describe('version', () => {
     expect(meta.version).toBe(packageVersion);
   });
 
+  it('reports the Node.js and git versions and the settings folder for Settings › About', async () => {
+    server = await startServer(makeRoot(), { repoName: null, dataDir: '/tmp/legit-settings-test' });
+    const meta = await (await server.get('/api/meta')).json();
+    expect(meta.node).toBe(process.versions.node);
+    expect(meta.git).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(meta.dataDir).toBe('/tmp/legit-settings-test');
+  });
+
   it('has an entry in CHANGELOG.md', () => {
     expect(read('CHANGELOG.md')).toMatch(new RegExp(`^## \\[?${packageVersion.replaceAll('.', '\\.')}\\]?`, 'm'));
   });

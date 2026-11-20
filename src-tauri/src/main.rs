@@ -7,12 +7,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::path::BaseDirectory;
 use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, Wry};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
+const SETTINGS_MENU_ID: &str = "settings";
+/// The page listens for this event; the menu has no other way in because the pages get no Tauri commands
+const OPEN_SETTINGS_SCRIPT: &str = "window.dispatchEvent(new Event('legit:open-settings'))";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 static WINDOW_COUNT: AtomicUsize = AtomicUsize::new(0);
 
@@ -215,9 +219,71 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// The default menu (keeps Edit, so copy and paste work) plus Settings…: in the app menu on macOS,
+/// in File on Windows, and in a File menu of its own on Linux, which has none by default.
+fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let menu = Menu::default(app)?;
+    let settings = MenuItem::with_id(
+        app,
+        SETTINGS_MENU_ID,
+        "Settings…",
+        true,
+        Some("CmdOrCtrl+,"),
+    )?;
+    if cfg!(target_os = "macos") {
+        // The first submenu is the app menu: About, separator, Services, …
+        if let Some(MenuItemKind::Submenu(app_submenu)) = menu.items()?.into_iter().next() {
+            app_submenu.insert(&settings, 2)?;
+            app_submenu.insert(&PredefinedMenuItem::separator(app)?, 3)?;
+        }
+    } else if cfg!(target_os = "windows") {
+        let file = menu.items()?.into_iter().find_map(|item| match item {
+            MenuItemKind::Submenu(submenu) if submenu.text().ok().as_deref() == Some("File") => {
+                Some(submenu)
+            }
+            _ => None,
+        });
+        if let Some(file) = file {
+            file.prepend(&settings)?;
+            file.insert(&PredefinedMenuItem::separator(app)?, 1)?;
+        }
+    } else {
+        let file = Submenu::with_items(
+            app,
+            "File",
+            true,
+            &[
+                &settings,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::quit(app, None)?,
+            ],
+        )?;
+        menu.prepend(&file)?;
+    }
+    Ok(menu)
+}
+
+/// Settings opens in the window you are looking at, or the main window when none has focus.
+fn open_settings(app: &AppHandle) {
+    let windows = app.webview_windows();
+    let target = windows
+        .values()
+        .find(|window| window.is_focused().unwrap_or(false))
+        .or_else(|| windows.get("main"));
+    if let Some(window) = target {
+        let _ = window.eval(OPEN_SETTINGS_SCRIPT);
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .menu(app_menu)
+        .on_menu_event(|app, event| {
+            if event.id() == SETTINGS_MENU_ID {
+                open_settings(app);
+            }
+        })
         .setup(|app| start(app))
         .build(tauri::generate_context!())
         .expect("error while starting Legit")
