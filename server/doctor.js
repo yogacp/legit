@@ -59,7 +59,7 @@ export async function systemChecks({ root, platform = process.platform } = {}) {
       : check('git', 'Git', 'ok', version.join('.')),
   );
 
-  const cwd = root !== undefined && existsSync(root) ? root : homedir();
+  const cwd = root && existsSync(root) ? root : homedir();
   const name = (await git(cwd, ['config', 'user.name'], { raw: true })).stdout.trim();
   const email = (await git(cwd, ['config', 'user.email'], { raw: true })).stdout.trim();
   results.push(
@@ -74,14 +74,16 @@ export async function systemChecks({ root, platform = process.platform } = {}) {
         ),
   );
 
-  if (root !== undefined) {
+  if (root === null) {
+    results.push(check('workspace', 'Workspace folder', 'warn', 'No workspace folder chosen yet.', 'Open Legit and choose a folder on the first screen.'));
+  } else if (root !== undefined) {
     let rootStatus;
     try {
       if (!statSync(root).isDirectory()) throw new Error('not a directory');
       accessSync(root, constants.W_OK);
       rootStatus = check('workspace', 'Workspace folder', 'ok', root);
     } catch {
-      rootStatus = check('workspace', 'Workspace folder', 'fail', `${root} is missing or not writable`, 'Create it or set LAZYGIT_UI_ROOT in .env to another folder.');
+      rootStatus = check('workspace', 'Workspace folder', 'fail', `${root} is missing or not writable`, 'Choose another folder in Legit (Change… on the Repositories screen).');
     }
     results.push(rootStatus);
   }

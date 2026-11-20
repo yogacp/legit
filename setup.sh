@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Setup for macOS and Linux: checks git and Node.js, installs dependencies,
-# writes .env, builds, runs the doctor and starts lazygit-ui.
+# writes .env, builds, runs the doctor and starts Legit.
 set -euo pipefail
 cd "$(dirname "$0")"
 

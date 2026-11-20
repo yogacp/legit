@@ -82,7 +82,7 @@ async function main() {
   system.push(
     (await portFree(config.port, config.host))
       ? { title: 'Port', status: 'ok', detail: `${config.port} is free` }
-      : { title: 'Port', status: 'warn', detail: `${config.port} is in use (lazygit-ui may already be running)`, fix: 'Stop the other process or set PORT in .env.' },
+      : { title: 'Port', status: 'warn', detail: `${config.port} is in use (Legit may already be running)`, fix: 'Stop the other process or set PORT in .env.' },
   );
   print('System', system);
   const all = [...system];

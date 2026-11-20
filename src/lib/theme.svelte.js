@@ -1,9 +1,11 @@
-const KEY = 'lazygit-ui-theme';
+const KEY = 'legit-theme';
+// Name used before the rename to Legit; read once so the chosen theme survives
+const LEGACY_KEY = 'lazygit-ui-theme';
 const MODES = ['system', 'light', 'dark'];
 
 function readStored() {
   try {
-    const value = localStorage.getItem(KEY);
+    const value = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY);
     return MODES.includes(value) ? value : 'system';
   } catch {
     return 'system';

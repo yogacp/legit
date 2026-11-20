@@ -1,6 +1,6 @@
 @echo off
 rem Setup for Windows: checks git and Node.js, installs dependencies,
-rem writes .env, builds, runs the doctor and starts lazygit-ui.
+rem writes .env, builds, runs the doctor and starts Legit.
 setlocal
 cd /d "%~dp0"
 

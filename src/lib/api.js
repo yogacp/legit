@@ -1,5 +1,5 @@
-const TOKEN_KEY = 'lazygit-ui-token';
-const TOKEN_HEADER = 'x-lazygit-token';
+const TOKEN_KEY = 'legit-token';
+const TOKEN_HEADER = 'x-legit-token';
 
 let token = null;
 
@@ -82,6 +82,10 @@ export const api = {
   cancelClone: () => post('/api/clone/cancel'),
   job: () => get('/api/job'),
   cancelJob: () => post('/api/job/cancel'),
+  folders: (path) => get('/api/fs/dirs', path ? { path } : undefined),
+  folderSuggestions: () => get('/api/fs/suggestions'),
+  createFolder: (parent, name) => post('/api/fs/mkdir', { parent, name }),
+  setWorkspace: (path) => post('/api/workspace', { path }),
 };
 
 export function repoApi(repo) {
@@ -113,12 +117,14 @@ export function repoApi(repo) {
     downloadArchive: (hash) => download('/api/commit/archive', { ...r, hash }),
 
     commitAction: (action, body) => post(`/api/commit/${action}`, body, r),
-    operation: (action) => post('/api/operation', { action, confirm: action !== 'continue' }, r),
+    operation: (action) => post('/api/operation', { action, confirm: action === 'abort' || action === 'skip' }, r),
     resolve: (path, side) => post('/api/resolve', { path, side }, r),
     hunk: (body) => post('/api/hunk', body, r),
     reverse: (body) => post('/api/commit/reverse', body, r),
     checkoutRemote: (name) => post('/api/remote-branch/checkout', { name }, r),
     sync: (body) => post('/api/sync', body, r),
+    rebasePlan: (base) => get('/api/rebase/plan', { ...r, base }),
+    rebase: (base, steps) => post('/api/rebase', { base, steps, confirm: true }, r),
   };
 }
 

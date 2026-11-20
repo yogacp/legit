@@ -1,5 +1,6 @@
 import { filePathspec } from './history.js';
-import { detectOperations } from './operation.js';
+import { detectEditStop, detectOperations } from './operation.js';
+import { clearPlanIfFinished, rebaseEditorEnv } from './rebase.js';
 import { hunkPatch, PATCH_DIFF_FLAGS, splitHunks, workingDiffArgs } from './patch.js';
 import { HttpError, requireConfirm, safeBranchName, safePath } from './validate.js';
 
@@ -160,12 +161,24 @@ export function actionRoutes({ repo, run, out, exclusive, currentBranch, resolve
       exclusive(async () => {
         const active = (await detectOperations(repo)).find((op) => Object.hasOwn(OPERATION_COMMANDS, op.kind));
         if (!active) throw new HttpError(409, 'No merge, rebase, cherry-pick or revert is in progress');
-        const commands = OPERATION_COMMANDS[active.kind];
+        const commands = { ...OPERATION_COMMANDS[active.kind], ...(active.kind === 'rebase' ? { 'amend-continue': null } : {}) };
         if (typeof body.action !== 'string' || !Object.hasOwn(commands, body.action)) {
           throw new HttpError(400, `Use ${Object.keys(commands).join(', ')} for a ${active.kind}`);
         }
-        if (body.action !== 'continue') requireConfirm(body);
-        await run(commands[body.action]);
+        if (body.action === 'abort' || body.action === 'skip') requireConfirm(body);
+        const env = active.kind === 'rebase' ? await rebaseEditorEnv(repo) : undefined;
+        try {
+          if (body.action === 'amend-continue') {
+            if (!(await detectEditStop(repo))) throw new HttpError(409, 'The rebase is not stopped at a commit to edit');
+            const staged = await run(['diff', '--cached', '--quiet'], { ok: [0, 1] });
+            if (staged.code === 1) await run(['commit', '--amend', '--no-edit']);
+            await run(['rebase', '--continue'], { env, timeout: 10 * 60_000 });
+          } else {
+            await run(commands[body.action], { env, timeout: 10 * 60_000 });
+          }
+        } finally {
+          await clearPlanIfFinished(repo);
+        }
         return { ok: true, operation: active.kind };
       }),
 

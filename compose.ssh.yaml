@@ -2,7 +2,7 @@
 # the container only talks to the agent socket. Enable with COMPOSE_FILE=compose.yaml:compose.ssh.yaml
 # (use ; instead of : on Windows) in .env.
 services:
-  lazygit-ui:
+  legit:
     environment:
       SSH_AUTH_SOCK: /ssh-agent
     # Docker Desktop's agent socket is root:root 0660; group 0 lets the non-root user open it.
@@ -11,8 +11,8 @@ services:
       - "0"
     volumes:
       # Docker Desktop (macOS, Windows) exposes the host agent at this path; on Linux set
-      # LAZYGIT_UI_SSH_AGENT to the value of $SSH_AUTH_SOCK
-      - "${LAZYGIT_UI_SSH_AGENT:-/run/host-services/ssh-auth.sock}:/ssh-agent"
+      # LEGIT_SSH_AGENT to the value of $SSH_AUTH_SOCK (LAZYGIT_UI_SSH_AGENT is still read)
+      - "${LEGIT_SSH_AGENT:-${LAZYGIT_UI_SSH_AGENT:-/run/host-services/ssh-auth.sock}}:/ssh-agent"
       # known_hosts keeps host key checking strict inside the container
       - type: bind
         source: "${HOME}/.ssh/known_hosts"
