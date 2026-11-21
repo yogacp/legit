@@ -22,7 +22,21 @@ const SETTINGS_MENU_ID: &str = "settings";
 const OPEN_SETTINGS_SCRIPT: &str = "window.dispatchEvent(new Event('legit:open-settings'))";
 /// Menu items that tell the page what to do. Each id is an action name the page accepts (src/lib/menu.js);
 /// the list is checked against that file by tests/menu.test.js. Nothing else is ever sent to a page.
-const MENU_ACTIONS: &[&str] = &["new", "open", "close-tab"];
+const MENU_ACTIONS: &[&str] = &[
+    "new",
+    "open",
+    "close-tab",
+    "toggle-tabbar",
+    "theme-system",
+    "theme-light",
+    "theme-dark",
+    "toggle-sidebar",
+    "toggle-branch-labels",
+    "toggle-tag-labels",
+    "view-working",
+    "view-history",
+    "view-worktrees",
+];
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 static WINDOW_COUNT: AtomicUsize = AtomicUsize::new(0);
 
@@ -329,11 +343,35 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         ],
     )?)?;
 
+    let appearance = Submenu::with_items(
+        app,
+        "Appearance",
+        true,
+        &[
+            &item(app, "theme-system", "System", None)?,
+            &item(app, "theme-light", "Light", None)?,
+            &item(app, "theme-dark", "Dark", None)?,
+        ],
+    )?;
     menu.append(&Submenu::with_items(
         app,
         "View",
         true,
-        &[&PredefinedMenuItem::fullscreen(app, None)?],
+        &[
+            &item(app, "toggle-tabbar", "Toggle Tab Bar", None)?,
+            &appearance,
+            &separator()?,
+            &item(app, "toggle-sidebar", "Toggle Sidebar", Some("CmdOrCtrl+Shift+K"))?,
+            &separator()?,
+            &item(app, "view-working", "Working Copy", Some("CmdOrCtrl+1"))?,
+            &item(app, "view-history", "History", Some("CmdOrCtrl+2"))?,
+            &item(app, "view-worktrees", "Worktrees", Some("CmdOrCtrl+3"))?,
+            &separator()?,
+            &item(app, "toggle-branch-labels", "Toggle Branch Labels", None)?,
+            &item(app, "toggle-tag-labels", "Toggle Tag Labels", None)?,
+            &separator()?,
+            &PredefinedMenuItem::fullscreen(app, None)?,
+        ],
     )?)?;
 
     let window = Submenu::with_id(app, WINDOW_SUBMENU_ID, "Window", true)?;

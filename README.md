@@ -152,6 +152,8 @@ The desktop app has a menu bar whose items do what the buttons and keys in the p
 
 - **File**: **New…** (`⌘N`) opens the picker on the clone form, **Open…** (`⌘O`) opens the picker, **Close Tab** (`⌘W`) closes the active tab. Settings… is in the app menu on macOS and in File elsewhere. There is no Open Recent item (the picker lists Recent repositories), because a menu that changes with the page's state would need the page to call the app.
 
+- **View**: **Toggle Tab Bar**, **Appearance** (System, Light, Dark), **Toggle Sidebar** (`⇧⌘K`, the branches, remotes and tags column in History), **Working Copy** / **History** / **Worktrees** (`⌘1` / `⌘2` / `⌘3`; Worktrees only exists with a second worktree), **Toggle Branch Labels** and **Toggle Tag Labels** on the commit graph, and full screen. The tab bar, sidebar and label choices are remembered in the browser storage of the app.
+
 ## Doctor
 
 ```bash

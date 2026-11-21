@@ -11,9 +11,10 @@
   import Workspace from './Workspace.svelte';
   import { api, errorText, initToken, openRepoWindow } from './lib/api.js';
   import { droppedFolder } from './lib/drop.js';
-  import { APP_ACTIONS, isMenuAction } from './lib/menu.js';
+  import { APP_ACTIONS, isMenuAction, REPO_ACTIONS, TOGGLES } from './lib/menu.js';
   import { closeTab, openTab, parseRecent, parseTabs, pushRecent, repoLabel, tabAt, updateTab } from './lib/tabs.js';
-  import { cycleTheme, theme } from './lib/theme.svelte.js';
+  import { cycleTheme, setTheme, theme } from './lib/theme.svelte.js';
+  import { togglePref, viewPrefs } from './lib/view-prefs.svelte.js';
 
   // A link that still carries the token (npm start, or "open in a new window") starts with a fresh set of tabs;
   // sessionStorage copied from the opening window would otherwise bring its tabs along
@@ -290,6 +291,10 @@
       if (action === 'new') openPicker('tab', 'clone');
       else if (action === 'open') openPicker('tab');
       else if (action === 'close-tab' && repo && !settingsOpen) closeRepoTab(repo);
+      else if (Object.hasOwn(TOGGLES, action)) togglePref(TOGGLES[action]);
+      else if (action.startsWith('theme-')) setTheme(action.slice('theme-'.length));
+    } else if (REPO_ACTIONS.has(action) && repo && !settingsOpen) {
+      repoView?.menuAction(action);
     }
   }
 
@@ -399,7 +404,7 @@
     </header>
 
     <div class="tabs-row">
-      {#if meta?.root && !metaError}
+      {#if meta?.root && !metaError && viewPrefs.tabBar}
         <TabBar
           tabs={tabState.tabs}
           active={settingsOpen ? null : repo}

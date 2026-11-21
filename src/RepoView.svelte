@@ -400,6 +400,13 @@
     };
   }
 
+  // What the desktop menu asks of the repository in this tab
+  export function menuAction(action) {
+    if (action === 'view-working') switchMode('working');
+    else if (action === 'view-history') switchMode('history');
+    else if (action === 'view-worktrees' && showWorktrees) switchMode('worktrees');
+  }
+
   export async function focusPanel(id) {
     view = id;
     await tick();
