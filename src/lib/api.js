@@ -129,6 +129,11 @@ export function repoApi(repo) {
     cancelSync: () => post('/api/sync/cancel', {}, r),
     rebasePlan: (base) => get('/api/rebase/plan', { ...r, base }),
     rebase: (base, steps) => post('/api/rebase', { base, steps, confirm: true }, r),
+    renameBranch: (name, newName) => post('/api/branch/rename', { name, newName }, r),
+    deleteBranch: (name, { force = false, confirmName } = {}) =>
+      post('/api/branch/delete', { name, confirm: true, ...(force ? { force: true } : {}), ...(confirmName === undefined ? {} : { confirmName }) }, r),
+    setUpstream: (name, upstream) => post('/api/branch/upstream', { name, upstream }, r),
+    branchDiff: (name) => get('/api/branch/diff', { ...r, name }),
     ai: (hashes) => request('GET', `/api/ai?${new URLSearchParams([['repo', repo], ...hashes.map((hash) => ['hash', hash])])}`),
     aiHook: () => get('/api/ai/hook', r),
     setAiHook: (action) => post('/api/ai/hook', { action }, r),

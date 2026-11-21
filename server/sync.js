@@ -1,5 +1,5 @@
 import { networkEnv } from './jobs.js';
-import { HttpError } from './validate.js';
+import { HttpError, safeBranchName } from './validate.js';
 
 const PULL_MODES = {
   'ff-only': ['--ff-only'],
@@ -22,6 +22,15 @@ export function syncRoutes({ repo, run, out, currentBranch, runner, protocols })
     const branch = await currentBranch();
     if (!branch) throw new HttpError(409, 'Check out a branch first (HEAD is detached)');
     return branch;
+  }
+
+  // The current branch, or the local branch the request names (pushing another branch from the branch menu)
+  async function pushBranch(named) {
+    if (named === undefined) return requireBranch();
+    const name = safeBranchName(named);
+    const exists = await run(['rev-parse', '--verify', '--quiet', `refs/heads/${name}`], { ok: [0, 1] });
+    if (exists.code !== 0) throw new HttpError(404, 'Branch not found');
+    return name;
   }
 
   // chosen: a remote picked in the UI; only names git itself lists are accepted
@@ -53,7 +62,7 @@ export function syncRoutes({ repo, run, out, currentBranch, runner, protocols })
     }
 
     if (body.action === 'push') {
-      const branch = await requireBranch();
+      const branch = await pushBranch(body.branch);
       const { remote, target, hasUpstream } = await pushTarget(branch, body.remote);
       const force = body.force === true;
       if (force) {

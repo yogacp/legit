@@ -71,6 +71,7 @@
   let worktrees = $state([]);
   let worktreeDialog = $state(null);
   let branchSwitcher = $state();
+  let syncBar = $state();
   let switchDialog = $state(null);
   let switchMessageField = $state();
   let switchReturnFocus = null;
@@ -517,7 +518,7 @@
           onworktree={() => openWorktreeDialog()}
         />
       </div>
-      <SyncBar repoApi={api} {status} onchanged={refreshAll} onnotice={say} {onunauthorized} />
+      <SyncBar bind:this={syncBar} repoApi={api} {status} onchanged={refreshAll} onnotice={say} {onunauthorized} />
     </div>
 
     {#if operation}
@@ -534,6 +535,7 @@
         onnotice={say}
         onswitch={(target) => switchBranch(target)}
         onworktree={(commit) => openWorktreeDialog({ hash: commit.hash, label: commit.hash.slice(0, 7) })}
+        onpush={(body) => syncBar?.startSync(body)}
         {onunauthorized}
       />
     {:else if mode === 'worktrees'}
