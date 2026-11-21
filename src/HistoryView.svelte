@@ -11,6 +11,7 @@
   import { errorText } from './lib/api.js';
   import { localNameOf } from './lib/branch-filter.js';
   import { layoutGraph } from './lib/graph.js';
+  import { parseTrack, trackText } from './lib/track.js';
 
   let { repoApi, status, branches, onchanged, onnotice, onswitch, onworktree, onpush, onunauthorized } = $props();
 
@@ -69,6 +70,8 @@
     }
     return seen;
   });
+  // Local branch name -> how far it is ahead of or behind its upstream
+  const trackOf = $derived(new Map((branches ?? []).map((b) => [b.name, { ...parseTrack(b.track), upstream: b.upstream }])));
   const selected = $derived(commits[cursor]);
   const indexOf = $derived(new Map(commits.map((c, i) => [c.hash, i])));
   // The list is newest first; actions and copies use oldest first
@@ -685,6 +688,7 @@
               onkeydown={(e) => onRefKey(e, items, b.name)}
             >
               <Icon name={b.current ? 'check' : 'git-branch'} size={14} /><span>{b.name}</span>
+              {@render trackMark(trackOf.get(b.name))}
             </button>
           </li>
         {:else}
@@ -799,6 +803,7 @@
               {#each commit.refs.filter((r) => r.type !== 'head' || !commit.refs.some((x) => x.current)) as ref (ref.type + refLabel(ref))}
                 <span class="badge {ref.type}" class:current={ref.current}>
                   <Icon name={ref.type === 'tag' ? 'tag' : ref.type === 'remote' ? 'cloud' : 'git-branch'} size={12} />{refLabel(ref)}
+                  {#if ref.type === 'branch'}{@render trackMark(trackOf.get(ref.name), true)}{/if}
                 </span>
               {/each}
               {#if ai[commit.hash]}
@@ -931,6 +936,15 @@
     {onunauthorized}
   />
 {/if}
+
+{#snippet trackMark(track, inBadge = false)}
+  {#if track && (track.ahead > 0 || track.behind > 0 || track.gone)}
+    <span class="track" class:in-badge={inBadge} title="{trackText(track)}{track.upstream ? ` (${track.upstream})` : ''}">
+      {#if track.gone}gone{:else}{#if track.behind > 0}<span>{track.behind}↓</span>{/if}{#if track.ahead > 0}<span>{track.ahead}↑</span>{/if}{/if}
+      <span class="sr-only">{trackText(track)}</span>
+    </span>
+  {/if}
+{/snippet}
 
 {#if branchDialog}
   <BranchDialogs
@@ -1274,6 +1288,24 @@
     font-variant-ligatures: none;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .track {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+    margin-left: auto;
+    padding: 0 5px;
+    border-radius: var(--r-xs);
+    background: var(--hairline-soft);
+    color: var(--body);
+    font: 500 11px/16px var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .track.in-badge {
+    margin-left: 4px;
+    padding: 0 4px;
+    background: var(--hairline);
+    color: var(--ink);
   }
   .badge.ai {
     font-family: var(--sans);
