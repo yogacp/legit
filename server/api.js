@@ -1,4 +1,5 @@
 import { actionRoutes } from './actions.js';
+import { aiRoutes } from './ai.js';
 import { git } from './git.js';
 import { historyRoutes } from './history.js';
 import { detectEditStop, detectOperations } from './operation.js';
@@ -27,7 +28,7 @@ function pathList(body) {
   return paths.map(safePath);
 }
 
-export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh'], workspace = null } = {}) {
+export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh'], workspace = null, agentLogs = null, hook = null } = {}) {
   const run = (args, options) => git(repo, args, options);
   const out = async (args, options) => (await run(args, options)).stdout;
 
@@ -138,7 +139,7 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     return historyOrder(resolved);
   }
 
-  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, commitList, parentsOf, baseOf, switchBranch, runner, protocols, workspace };
+  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, commitList, parentsOf, baseOf, switchBranch, runner, protocols, workspace, agentLogs, hook };
 
   return {
     'GET /api/status': async () => {
@@ -265,5 +266,6 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     ...syncRoutes(ctx),
     ...rebaseRoutes(ctx),
     ...worktreeRoutes(ctx),
+    ...aiRoutes(ctx),
   };
 }
