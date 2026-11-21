@@ -12,7 +12,7 @@
   import { api, errorText, initToken, openRepoWindow } from './lib/api.js';
   import { droppedFolder } from './lib/drop.js';
   import { APP_ACTIONS, isMenuAction, REPO_ACTIONS, TOGGLES } from './lib/menu.js';
-  import { closeTab, openTab, parseRecent, parseTabs, pushRecent, repoLabel, tabAt, updateTab } from './lib/tabs.js';
+  import { closeTab, openTab, parseRecent, parseTabs, neighbourTab, pushRecent, repoLabel, tabAt, updateTab } from './lib/tabs.js';
   import { cycleTheme, setTheme, theme } from './lib/theme.svelte.js';
   import { togglePref, viewPrefs } from './lib/view-prefs.svelte.js';
 
@@ -291,6 +291,15 @@
       if (action === 'new') openPicker('tab', 'clone');
       else if (action === 'open') openPicker('tab');
       else if (action === 'close-tab' && repo && !settingsOpen) closeRepoTab(repo);
+      else if (action === 'show-repositories') navigate(null);
+      else if (action === 'prev-tab' || action === 'next-tab') {
+        const target = neighbourTab(tabState, action === 'next-tab' ? 1 : -1);
+        if (target) navigate(target);
+      } else if (action === 'move-tab' && repo && !settingsOpen) {
+        // The tab leaves this window only once the new one is open
+        if (openRepoWindow(repo)) closeRepoTab(repo);
+        else dialog = null;
+      } else if (action === 'help') dialog = 'help';
       else if (Object.hasOwn(TOGGLES, action)) togglePref(TOGGLES[action]);
       else if (action.startsWith('theme-')) setTheme(action.slice('theme-'.length));
     } else if (REPO_ACTIONS.has(action) && repo && !settingsOpen) {

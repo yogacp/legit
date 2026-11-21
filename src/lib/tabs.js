@@ -51,6 +51,15 @@ export function updateTab(state, repo, changes) {
   return { ...state, tabs: state.tabs.map((t) => (t.repo === repo ? { ...t, ...changes } : t)) };
 }
 
+// The tab before (-1) or after (+1) the active one, wrapping around; the first or last tab when none is active
+export function neighbourTab(state, step) {
+  const { tabs } = state;
+  if (tabs.length === 0) return null;
+  const index = tabs.findIndex((t) => t.repo === state.active);
+  if (index < 0) return (step < 0 ? tabs[tabs.length - 1] : tabs[0]).repo;
+  return tabs[(index + step + tabs.length) % tabs.length].repo;
+}
+
 export function tabAt(state, number) {
   return state.tabs[number - 1]?.repo ?? null;
 }
