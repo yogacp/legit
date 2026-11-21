@@ -6,6 +6,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { createAgentLogs, defaultAgentLogDir } from './agent-logs.js';
 import { DEFAULT_HOOK } from './ai.js';
 import { createRoutes } from './api.js';
+import { createSettings } from './settings.js';
 import { systemOpener } from './open.js';
 import { createCloner, DEFAULT_PROTOCOLS } from './clone.js';
 import { parseGitVersion, repoChecks, systemChecks } from './doctor.js';
@@ -99,6 +100,7 @@ export function createApp({
   const runner = createJobRunner({ timeoutMs: cloneTimeoutMs, log });
   const cloner = createCloner({ getWorkspace: requireWorkspace, protocols: cloneProtocols, runner });
   const repoRoutes = new Map();
+  const settings = createSettings({ store: dataDir ? join(dataDir, '.legit') : null });
   const agentLogs = createAgentLogs({ dir: agentLogDir, store: dataDir ? join(dataDir, '.legit') : null, log });
 
   const globalRoutes = {
@@ -130,6 +132,8 @@ export function createApp({
       log({ level: 'info', event: 'workspace_changed' });
       return { root: rootManager.display(real), rootPath: real };
     },
+    'GET /api/settings': async () => settings.get(),
+    'POST /api/settings': async ({ body }) => settings.update(body),
     'GET /api/ai/agent-logs': async () => agentLogs.status(),
     'POST /api/ai/agent-logs': async ({ body }) => {
       if (typeof body.enabled !== 'boolean') throw new HttpError(400, 'enabled must be true or false');
@@ -149,7 +153,7 @@ export function createApp({
     if (Object.hasOwn(globalRoutes, key)) return globalRoutes[key];
     if (REPO_ROUTE_KEYS.has(key)) {
       const repo = await requireWorkspace().resolveRepo(one(query, 'repo'));
-      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols, workspace: requireWorkspace(), agentLogs, hook: aiHook, opener, canOpen }));
+      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols, workspace: requireWorkspace(), agentLogs, hook: aiHook, opener, canOpen, settings }));
       return repoRoutes.get(repo)[key];
     }
     const known = [...Object.keys(globalRoutes), ...REPO_ROUTE_KEYS].some((k) => k.split(' ')[1] === pathname);

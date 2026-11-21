@@ -7,6 +7,7 @@
   import HistoryView from './HistoryView.svelte';
   import Icon from './Icon.svelte';
   import Panel from './Panel.svelte';
+  import RepoSettingsDialog from './RepoSettingsDialog.svelte';
   import SyncBar from './SyncBar.svelte';
   import WorktreeDialog from './WorktreeDialog.svelte';
   import WorktreesView from './WorktreesView.svelte';
@@ -71,6 +72,9 @@
   let worktreesView = $state();
   let worktrees = $state([]);
   let openInfo = $state(null);
+  let repoSettingsOpen = $state(false);
+  // The text the commit message box starts with (this repository's template mode decides which one)
+  let template = $state('');
   let worktreeDialog = $state(null);
   let branchSwitcher = $state();
   let syncBar = $state();
@@ -101,7 +105,7 @@
   // Keys of the picked Files rows; a file listed as both staged and unstaged counts once, by its path
   let pickedKeys = $state([]);
   const pickedPaths = $derived([...new Set(fileItems.filter((item) => pickedKeys.includes(item.key)).map((item) => item.file.path))]);
-  const canCommit = $derived((pickedPaths.length > 0 || staged.length > 0) && message.trim() !== '' && !busy);
+  const canCommit = $derived((pickedPaths.length > 0 || staged.length > 0) && message.trim() !== '' && message.trim() !== template.trim() && !busy);
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const hints = $derived(mode === 'history' ? HISTORY_HINTS : mode === 'worktrees' ? WORKTREE_HINTS : [...HINTS[panel], ...GLOBAL_HINTS]);
   // The view is offered only once there is a second worktree; a tab left on it keeps it
@@ -199,6 +203,21 @@
     }
   }
 
+  async function loadTemplate() {
+    try {
+      template = (await api.repoSettings()).commitTemplate.effective;
+    } catch {
+      template = '';
+    }
+  }
+
+  // A template fills an empty box, and replaces the previous template if that is all the box holds
+  function templateSaved(effective) {
+    const previous = template;
+    template = effective;
+    if (message.trim() === '' || message === previous) message = effective;
+  }
+
   async function openTarget(target, extra) {
     try {
       await api.openTarget(target, extra);
@@ -265,7 +284,7 @@
     const paths = pickedPaths.length > 0 ? pickedPaths : undefined;
     act(async () => {
       await api.commit(message, paths);
-      message = '';
+      message = template;
       pickedKeys = [];
     }, paths ? `Committed ${plural(paths.length, 'file')}` : 'Committed');
   }
@@ -495,6 +514,8 @@
 
   onMount(async () => {
     await refresh();
+    await loadTemplate();
+    if (message.trim() === '') message = template;
     ready = true;
     await tick();
     // Someone working the tab bar with the keyboard keeps their place there
@@ -537,6 +558,9 @@
           oncreate={createBranch}
           onworktree={() => openWorktreeDialog()}
         />
+        <button class="icon-btn" type="button" onclick={() => (repoSettingsOpen = true)} aria-label="Repository settings" title="Repository settings">
+          <Icon name="gear" />
+        </button>
         {#if openInfo?.enabled}
           <div class="open-tools" role="group" aria-label="Open this repository">
             <button
@@ -814,6 +838,18 @@
       </form>
     {/if}
   </Dialog>
+{/if}
+
+{#if repoSettingsOpen}
+  <RepoSettingsDialog
+    {repo}
+    repoApi={api}
+    {openInfo}
+    onclose={() => (repoSettingsOpen = false)}
+    ontemplate={templateSaved}
+    onremotes={refreshAll}
+    {onunauthorized}
+  />
 {/if}
 
 {#if worktreeDialog}
