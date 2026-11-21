@@ -8,6 +8,7 @@
 
   let {
     target = 'tab',
+    startOn = 'list',
     openRepos = [],
     recent = [],
     rootName,
@@ -50,6 +51,7 @@
 
   onMount(async () => {
     element.showModal();
+    if (startOn === 'clone') showClone('');
     input?.focus();
     try {
       repos = (await api.repos()).repos;

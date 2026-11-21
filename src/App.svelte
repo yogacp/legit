@@ -11,6 +11,7 @@
   import Workspace from './Workspace.svelte';
   import { api, errorText, initToken, openRepoWindow } from './lib/api.js';
   import { droppedFolder } from './lib/drop.js';
+  import { APP_ACTIONS, isMenuAction } from './lib/menu.js';
   import { closeTab, openTab, parseRecent, parseTabs, pushRecent, repoLabel, tabAt, updateTab } from './lib/tabs.js';
   import { cycleTheme, theme } from './lib/theme.svelte.js';
 
@@ -76,6 +77,7 @@
   let tabState = $state({ tabs: [], active: readRepo() });
   let recent = $state([]);
   let picker = $state(null);
+  let pickerStart = $state('list');
   let settingsOpen = $state(readSettings());
   let pickerReturnFocus = null;
   let repoStatus = $state(null);
@@ -166,8 +168,9 @@
     tabState = updateTab(tabState, name, state);
   }
 
-  function openPicker(target) {
+  function openPicker(target, start = 'list') {
     if (!meta?.root) return;
+    pickerStart = start;
     pickerReturnFocus = document.activeElement;
     recent = parseRecent(readStored(localStorage, recentKey));
     picker = target;
@@ -279,17 +282,30 @@
     dropNote = 'A browser does not tell Legit where a dropped folder is. Use Scan a directory instead.';
   }
 
+  // The desktop app's menu bar sends one of the fixed action names; anything else is ignored
+  function onMenuAction(event) {
+    const action = event.detail;
+    if (!isMenuAction(action) || dialog || document.querySelector('dialog[open]')) return;
+    if (APP_ACTIONS.has(action)) {
+      if (action === 'new') openPicker('tab', 'clone');
+      else if (action === 'open') openPicker('tab');
+      else if (action === 'close-tab' && repo && !settingsOpen) closeRepoTab(repo);
+    }
+  }
+
   // The desktop app's menu (Legit › Settings… / File › Settings…) sends this; the page gets no other way in
   onMount(() => {
     const open = () => openSettings();
     const over = () => (dragOver = firstRun);
     const leave = () => (dragOver = false);
     window.addEventListener('legit:open-settings', open);
+    window.addEventListener('legit:menu', onMenuAction);
     window.addEventListener('legit:drop', onFolderDrop);
     window.addEventListener('legit:drag-enter', over);
     window.addEventListener('legit:drag-leave', leave);
     return () => {
       window.removeEventListener('legit:open-settings', open);
+      window.removeEventListener('legit:menu', onMenuAction);
       window.removeEventListener('legit:drop', onFolderDrop);
       window.removeEventListener('legit:drag-enter', over);
       window.removeEventListener('legit:drag-leave', leave);
@@ -488,6 +504,7 @@
 {#if picker}
   <RepoPicker
     target={picker}
+    startOn={pickerStart}
     openRepos={tabState.tabs.map((t) => t.repo)}
     {recent}
     {rootName}
