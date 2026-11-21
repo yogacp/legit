@@ -253,3 +253,90 @@ describe('reverse changes from a commit', () => {
     expect(read('a.txt')).toBe('completely different\n');
   });
 });
+
+describe('several commits at once', () => {
+  const subjects = (range) => sh(repo, 'log', '--format=%s', range).trim().split('\n').filter(Boolean);
+  const featureCommits = () => {
+    sh(repo, 'switch', '-q', '-c', 'feature');
+    const one = commitFile('one.txt', '1\n', 'one');
+    const two = commitFile('two.txt', '2\n', 'two');
+    const three = commitFile('three.txt', '3\n', 'three');
+    sh(repo, 'switch', '-q', 'main');
+    return { one, two, three };
+  };
+
+  it('cherry-picks oldest first, whatever order the client sends', async () => {
+    const { one, two, three } = featureCommits();
+    const res = await server.post('/api/commit/cherry-pick', { hashes: [three, one, two] });
+    expect(res.status).toBe(200);
+    expect(subjects('main~3..main')).toEqual(['three', 'two', 'one']);
+  });
+
+  it('cherry-picks commits that do not follow each other', async () => {
+    const { one, three } = featureCommits();
+    expect((await server.post('/api/commit/cherry-pick', { hashes: [three, one] })).status).toBe(200);
+    expect(subjects('main~2..main')).toEqual(['three', 'one']);
+    expect(existsSync(join(repo, 'two.txt'))).toBe(false);
+  });
+
+  it('reverses newest first', async () => {
+    const a = commitFile('a.txt', 'a1\n', 'change a');
+    const b = commitFile('a.txt', 'a2\n', 'change a again');
+    expect((await server.post('/api/commit/revert', { hashes: [a, b] })).status).toBe(200);
+    expect(subjects('HEAD~2..HEAD')).toEqual(['Revert "change a"', 'Revert "change a again"']);
+    expect(read('a.txt')).toBe('one\n');
+  });
+
+  it('stops on a conflict with the sequencer running, so Continue, Skip and Abort apply', async () => {
+    const theirs = makeConflict();
+    const extra = (() => {
+      sh(repo, 'switch', '-q', 'other');
+      const h = commitFile('extra.txt', 'x\n', 'extra');
+      sh(repo, 'switch', '-q', 'main');
+      return h;
+    })();
+    expect((await server.post('/api/commit/cherry-pick', { hashes: [theirs, extra] })).status).toBe(409);
+    const status = await json(await server.get('/api/status'));
+    expect(status.operations).toContain('cherry-pick');
+  });
+
+  it('refuses merge commits, bad hashes and bad lists', async () => {
+    sh(repo, 'switch', '-q', '-c', 'side');
+    commitFile('side.txt', 's\n', 'side');
+    sh(repo, 'switch', '-q', 'main');
+    commitFile('main.txt', 'm\n', 'main');
+    sh(repo, 'merge', '-q', '--no-edit', 'side');
+    const merge = head();
+    const plain = head('HEAD~1');
+    const before = head();
+    const refused = await server.post('/api/commit/cherry-pick', { hashes: [merge, plain] });
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toMatch(/one at a time/);
+    expect((await server.post('/api/commit/revert', { hashes: [merge, plain] })).status).toBe(409);
+    for (const hashes of [[], 'abc', [plain, '--all'], Array.from({ length: 201 }, () => plain)]) {
+      expect((await server.post('/api/commit/cherry-pick', { hashes })).status, JSON.stringify(hashes).slice(0, 40)).toBe(400);
+    }
+    expect((await server.post('/api/commit/cherry-pick', { hashes: [plain, 'abcdef0123456'] })).status).toBe(404);
+    expect(head()).toBe(before);
+  });
+
+  it('still takes a single hash', async () => {
+    const { two } = featureCommits();
+    expect((await server.post('/api/commit/cherry-pick', { hash: two })).status).toBe(200);
+    expect(subject()).toBe('two');
+  });
+
+  it('downloads several commits as one patch series that git am applies', async () => {
+    const { one, two, three } = featureCommits();
+    const res = await server.get(`/api/commit/patch?hash=${three}&hash=${one}&hash=${two}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="3-commits.patch"');
+    const text = await res.text();
+    const order = ['Subject: [PATCH] one', 'Subject: [PATCH] two', 'Subject: [PATCH] three'].map((s) => text.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    write(repo, 'series.patch', text);
+    sh(repo, '-c', 'user.name=t', '-c', 'user.email=t@e', 'am', '-q', 'series.patch');
+    expect(subjects('main~3..main')).toEqual(['three', 'two', 'one']);
+  });
+});

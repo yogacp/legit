@@ -10,6 +10,7 @@ import { realOrNull, worktreeRoutes } from './worktree.js';
 import { HttpError, one, requireConfirm, safeBranchName, safeHash, safePath, safeStash } from './validate.js';
 
 const SWITCH_PREPARE = ['stash', 'commit'];
+const MAX_COMMITS = 200;
 const BLOCKING_OPERATIONS = ['merge', 'rebase', 'cherry-pick', 'revert'];
 // With literal pathspecs, git's internal ":/" clean after "stash -u" matches nothing and leaves untracked files behind.
 // Safe for every stash push here: none of them takes paths.
@@ -108,7 +109,36 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     return { ok: true, note };
   }
 
-  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, parentsOf, baseOf, switchBranch, runner, protocols, workspace };
+  // Oldest first by ancestry: walk only from the commits down to their common base, so long histories stay cheap
+  async function historyOrder(hashes) {
+    const unique = [...new Set(hashes)];
+    if (unique.length < 2) return unique;
+    const wanted = new Set(unique);
+    const base = await run(['merge-base', '--octopus', ...unique], { ok: [0, 1] });
+    let newestFirst;
+    if (base.code === 0) {
+      const baseHash = base.stdout.trim();
+      newestFirst = (await out(['rev-list', '--topo-order', ...unique, '--not', baseHash])).split('\n').filter((h) => wanted.has(h));
+      if (wanted.has(baseHash)) newestFirst.push(baseHash);
+    } else {
+      // No common ancestor (unrelated histories): fall back to commit date
+      newestFirst = (await out(['rev-list', '--no-walk=sorted', ...unique])).split('\n').filter(Boolean);
+    }
+    return newestFirst.reverse();
+  }
+
+  // One hash (hash) or several (hashes, at most MAX_COMMITS), each resolved to a full commit hash, oldest first
+  async function commitList(hash, hashes) {
+    if (hashes === undefined) return [await resolveCommit(hash)];
+    if (!Array.isArray(hashes) || hashes.length === 0 || hashes.length > MAX_COMMITS) {
+      throw new HttpError(400, `hashes must list 1 to ${MAX_COMMITS} commits`);
+    }
+    const resolved = [];
+    for (const value of hashes) resolved.push(await resolveCommit(value));
+    return historyOrder(resolved);
+  }
+
+  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, commitList, parentsOf, baseOf, switchBranch, runner, protocols, workspace };
 
   return {
     'GET /api/status': async () => {

@@ -88,6 +88,8 @@ When files have uncommitted changes (untracked files included), Legit asks first
 
 Switching is not available while a merge, rebase, cherry-pick or revert is in progress.
 
+Select several commits with `⌘`/`Ctrl`+click, `Shift`+click or `Shift ↑`/`↓` (`Esc` clears); the actions menu then offers **Cherry pick N commits** (oldest first onto the current branch), **Reverse N commits** (newest first), **Rebase interactively with these N commits** (opens the rebase editor from the parent of the oldest one, with a bar that sets the selected commits to Squash, Fixup, Drop or Pick), **Create patch** (one file with a patch per commit, which `git am` applies) and **Copy N SHA-1s**. The order follows the history, not the order you clicked in. Merge commits are cherry-picked and reversed one at a time.
+
 When a merge, rebase, cherry-pick or revert stops on conflicts, a banner lists the conflicted files with **Keep current / Keep incoming** (named for upstream and your commit during a rebase), and **Continue**, **Skip** and **Abort** (abort and skip ask first).
 
 ### Interactive rebase
@@ -116,6 +118,7 @@ The buttons above every repository run in the background with progress and **Can
 - **Fetch** runs `git fetch --all --prune`.
 - **Pull** only fast-forwards. When the branches have diverged, choose **Pull with merge** or **Pull with rebase**.
 - **Push** pushes the current branch to its upstream, or to `origin` with `--set-upstream` the first time. The menu next to it adds **Push with all tags** and **Force push (with lease)**, which uses `--force-with-lease`, needs you to type the branch name, and is never available for `main` or `master`.
+- With more than one remote, the same menu lists **Push to <remote>** for each of them (the upstream's remote is marked). Pushing to another remote leaves the branch's upstream as it is; a branch without an upstream gets that remote as its upstream. Only configured remote names are accepted.
 - Private remotes over HTTPS use your credential manager, exactly as in a terminal. Inside Docker there is none, so use SSH there.
 
 ## Settings
