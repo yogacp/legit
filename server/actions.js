@@ -23,7 +23,7 @@ function hunkRef(body) {
 
 const STALE = 'The file changed since it was shown. Refresh and try again.';
 
-export function actionRoutes({ repo, run, out, exclusive, currentBranch, resolveCommit, parentsOf, baseOf, switchBranch, checkRefName }) {
+export function actionRoutes({ repo, run, out, exclusive, currentBranch, resolveCommit, commitList, parentsOf, baseOf, switchBranch, checkRefName }) {
   const ok = { ok: true };
 
   async function requireBranch() {
@@ -33,6 +33,13 @@ export function actionRoutes({ repo, run, out, exclusive, currentBranch, resolve
   }
 
   const mainlineArgs = async (hash) => ((await parentsOf(hash)).length > 1 ? ['-m', '1'] : []);
+
+  // Each merge commit needs its own -m choice, so a list of commits may not contain one
+  async function refuseMerges(hashes, verb) {
+    for (const hash of hashes) {
+      if ((await parentsOf(hash)).length > 1) throw new HttpError(409, `${hash.slice(0, 7)} is a merge commit; merge commits can only be ${verb} one at a time`);
+    }
+  }
 
   return {
     'POST /api/commit/checkout': ({ body }) =>
@@ -98,17 +105,29 @@ export function actionRoutes({ repo, run, out, exclusive, currentBranch, resolve
         return ok;
       }),
 
+    // Several commits: reverted newest first, so each revert applies to the state the later commits left
     'POST /api/commit/revert': ({ body }) =>
       exclusive(async () => {
-        const hash = await resolveCommit(body.hash);
-        await run(['revert', '--no-edit', ...(await mainlineArgs(hash)), hash]);
+        const hashes = await commitList(body.hash, body.hashes);
+        if (hashes.length === 1) {
+          await run(['revert', '--no-edit', ...(await mainlineArgs(hashes[0])), hashes[0]]);
+          return ok;
+        }
+        await refuseMerges(hashes, 'reversed');
+        await run(['revert', '--no-edit', ...hashes.reverse()]);
         return ok;
       }),
 
+    // Several commits: applied oldest first in one cherry-pick, so a conflict stops in git's sequencer
     'POST /api/commit/cherry-pick': ({ body }) =>
       exclusive(async () => {
-        const hash = await resolveCommit(body.hash);
-        await run(['cherry-pick', ...(await mainlineArgs(hash)), hash]);
+        const hashes = await commitList(body.hash, body.hashes);
+        if (hashes.length === 1) {
+          await run(['cherry-pick', ...(await mainlineArgs(hashes[0])), hashes[0]]);
+          return ok;
+        }
+        await refuseMerges(hashes, 'cherry-picked');
+        await run(['cherry-pick', ...hashes]);
         return ok;
       }),
 

@@ -35,7 +35,7 @@
     stashes: [['n', 'stash changes'], ['g', 'pop'], ['d', 'drop']],
   };
   const GLOBAL_HINTS = [['1-3', 'panels'], ['b', 'branches'], ['h', 'history'], ['r', 'refresh'], ['?', 'help']];
-  const HISTORY_HINTS = [['j / k', 'move'], ['.', 'actions'], ['Enter', 'files'], ['b', 'branches'], ['w', 'working copy'], ['r', 'refresh'], ['?', 'help']];
+  const HISTORY_HINTS = [['j / k', 'move'], ['shift ↑↓', 'select'], ['.', 'actions'], ['Enter', 'files'], ['b', 'branches'], ['w', 'working copy'], ['r', 'refresh'], ['?', 'help']];
   const WORKTREE_HINTS = [['b', 'branches'], ['h', 'history'], ['w', 'working copy'], ['r', 'refresh'], ['?', 'help']];
   const MODE_FOCUS = { working: 'list-files', history: 'list-history', worktrees: 'worktrees-title' };
   const ACTIVE_OPERATIONS = ['merge', 'rebase', 'cherry-pick', 'revert'];
