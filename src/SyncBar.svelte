@@ -70,6 +70,10 @@
     }
   }
 
+  export function startSync(body) {
+    return start(body);
+  }
+
   async function cancel() {
     try {
       job = await repoApi.cancelSync();
