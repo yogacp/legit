@@ -440,6 +440,19 @@
     ];
   }
 
+  // Called by the desktop menu on the commit selected here
+  export function createPatch() {
+    if (!selected) return false;
+    downloadWith(() => repoApi.downloadPatch(selected.hash));
+    return true;
+  }
+
+  export function openReset() {
+    if (!selected) return false;
+    dialog = { kind: 'reset', title: `Reset ${branch ?? 'HEAD'} to ${short(selected.hash)}`, mode: 'mixed', confirmName: '', error: '' };
+    return true;
+  }
+
   async function downloadWith(work) {
     try {
       const name = await work();
