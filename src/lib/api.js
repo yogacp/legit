@@ -115,6 +115,7 @@ export function repoApi(repo) {
     tags: () => get('/api/tags', r),
     remotes: () => get('/api/remotes', r),
     downloadPatch: (hash) => download('/api/commit/patch', { ...r, hash }),
+    downloadPatchSeries: (hashes) => download('/api/commit/patch', [['repo', repo], ...hashes.map((hash) => ['hash', hash])]),
     downloadArchive: (hash) => download('/api/commit/archive', { ...r, hash }),
 
     commitAction: (action, body) => post(`/api/commit/${action}`, body, r),
@@ -131,6 +132,14 @@ export function repoApi(repo) {
     ai: (hashes) => request('GET', `/api/ai?${new URLSearchParams([['repo', repo], ...hashes.map((hash) => ['hash', hash])])}`),
     aiHook: () => get('/api/ai/hook', r),
     setAiHook: (action) => post('/api/ai/hook', { action }, r),
+
+    worktrees: (withStatus = false) => get('/api/worktrees', { ...r, ...(withStatus ? { status: '1' } : {}) }),
+    addWorktree: (body) => post('/api/worktree/add', body, r),
+    removeWorktree: (path, confirmName) =>
+      post('/api/worktree/remove', { path, confirm: true, ...(confirmName === undefined ? {} : { force: true, confirmName }) }, r),
+    lockWorktree: (path, reason) => post('/api/worktree/lock', { path, reason }, r),
+    unlockWorktree: (path) => post('/api/worktree/unlock', { path }, r),
+    pruneWorktrees: () => post('/api/worktree/prune', { confirm: true }, r),
   };
 }
 

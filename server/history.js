@@ -23,7 +23,7 @@ export function filePathspec(path, orig) {
   return source && source !== target ? [source, target] : [target];
 }
 
-export function historyRoutes({ repo, out, hasCommits, resolveCommit, baseOf }) {
+export function historyRoutes({ repo, out, hasCommits, resolveCommit, commitList, baseOf }) {
   const fileArgs = (query) => filePathspec(one(query, 'path'), query.has('orig') ? one(query, 'orig') : null);
 
   return {
@@ -61,10 +61,14 @@ export function historyRoutes({ repo, out, hasCommits, resolveCommit, baseOf }) 
       branches: parseRemoteBranches(await out(['for-each-ref', '--sort=-committerdate', REMOTE_FORMAT, 'refs/remotes'])),
     }),
 
+    // Several hash parameters give one mailbox with a patch per commit, oldest first, which git am applies in one go
     'GET /api/commit/patch': async ({ query }) => {
-      const hash = await resolveCommit(one(query, 'hash'));
-      const body = await out(['format-patch', '-1', '--stdout', '--no-color', hash], { max: 50 * 1024 * 1024 });
-      return { download: { filename: `${hash.slice(0, 7)}.patch`, type: 'text/x-diff; charset=utf-8', body } };
+      const values = query.getAll('hash');
+      const hashes = values.length > 1 ? await commitList(undefined, values) : [await resolveCommit(one(query, 'hash'))];
+      const patches = [];
+      for (const hash of hashes) patches.push(await out(['format-patch', '-1', '--stdout', '--no-color', hash], { max: 50 * 1024 * 1024 }));
+      const filename = hashes.length > 1 ? `${hashes.length}-commits.patch` : `${hashes[0].slice(0, 7)}.patch`;
+      return { download: { filename, type: 'text/x-diff; charset=utf-8', body: patches.join('') } };
     },
 
     'GET /api/commit/archive': async ({ query }) => {

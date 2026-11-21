@@ -24,14 +24,19 @@ export function syncRoutes({ repo, run, out, currentBranch, runner, protocols })
     return branch;
   }
 
-  async function pushTarget(branch) {
+  // chosen: a remote picked in the UI; only names git itself lists are accepted
+  async function pushTarget(branch, chosen) {
     const known = await remotes();
+    if (chosen !== undefined && (typeof chosen !== 'string' || !known.includes(chosen))) {
+      throw new HttpError(400, 'Choose one of the configured remotes');
+    }
     const upstreamRemote = await config(`branch.${branch}.remote`);
     const upstreamMerge = await config(`branch.${branch}.merge`);
-    const remote = upstreamRemote ?? (known.includes('origin') ? 'origin' : known[0]);
+    const remote = chosen ?? upstreamRemote ?? (known.includes('origin') ? 'origin' : known[0]);
     if (!remote) throw new HttpError(409, 'This repository has no remote to push to');
     if (!known.includes(remote)) throw new HttpError(409, `The upstream remote "${remote}" is not a configured remote`);
-    const target = upstreamRemote && upstreamMerge?.startsWith('refs/heads/') ? upstreamMerge : `refs/heads/${branch}`;
+    const toUpstream = remote === upstreamRemote && upstreamMerge?.startsWith('refs/heads/');
+    const target = toUpstream ? upstreamMerge : `refs/heads/${branch}`;
     return { remote, target, hasUpstream: Boolean(upstreamRemote && upstreamMerge) };
   }
 
@@ -49,7 +54,7 @@ export function syncRoutes({ repo, run, out, currentBranch, runner, protocols })
 
     if (body.action === 'push') {
       const branch = await requireBranch();
-      const { remote, target, hasUpstream } = await pushTarget(branch);
+      const { remote, target, hasUpstream } = await pushTarget(branch, body.remote);
       const force = body.force === true;
       if (force) {
         const targetName = target.slice('refs/heads/'.length);
