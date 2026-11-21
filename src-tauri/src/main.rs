@@ -10,7 +10,10 @@ use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::path::BaseDirectory;
 use tauri::webview::{DownloadEvent, NewWindowResponse};
-use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, Wry};
+use tauri::{
+    AppHandle, DragDropEvent, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, Window,
+    WindowEvent, Wry,
+};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
@@ -42,6 +45,34 @@ fn is_start_page(url: &Url) -> bool {
             | ("http", Some("tauri.localhost"))
             | ("https", Some("tauri.localhost"))
     )
+}
+
+/// What the page gets when files are dropped on the window: the paths as JSON data, never as code.
+/// Only the first few are passed on; the page validates them with the server like any other folder choice.
+fn drop_script(paths: &[PathBuf]) -> String {
+    let list: Vec<String> = paths
+        .iter()
+        .take(20)
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    let json = serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_owned());
+    format!("window.dispatchEvent(new CustomEvent('legit:drop', {{ detail: {json} }}))")
+}
+
+/// The page cannot see where a dropped folder is, so the desktop app tells it (the pages get no Tauri commands).
+fn on_window_event(window: &Window, event: &WindowEvent) {
+    let WindowEvent::DragDrop(drag) = event else {
+        return;
+    };
+    let script = match drag {
+        DragDropEvent::Drop { paths, .. } => drop_script(paths),
+        DragDropEvent::Enter { .. } => "window.dispatchEvent(new Event('legit:drag-enter'))".to_owned(),
+        DragDropEvent::Leave => "window.dispatchEvent(new Event('legit:drag-leave'))".to_owned(),
+        _ => return,
+    };
+    if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+        let _ = webview.eval(&script);
+    }
 }
 
 fn new_token() -> Result<String, getrandom::Error> {
@@ -279,6 +310,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .menu(app_menu)
+        .on_window_event(on_window_event)
         .on_menu_event(|app, event| {
             if event.id() == SETTINGS_MENU_ID {
                 open_settings(app);
@@ -326,6 +358,20 @@ mod tests {
         assert!(is_start_page(&url("http://tauri.localhost/index.html")));
         assert!(!is_start_page(&url("http://localhost/index.html")));
         assert!(!is_start_page(&url("https://tauri.localhost.evil.test/")));
+    }
+
+    #[test]
+    fn dropped_paths_reach_the_page_as_data() {
+        let script = drop_script(&[
+            PathBuf::from("/Users/me/work"),
+            PathBuf::from("/tmp/it's \"quoted\"\n</script>"),
+        ]);
+        assert!(script.starts_with("window.dispatchEvent(new CustomEvent('legit:drop', { detail: [\"/Users/me/work\","));
+        assert!(script.contains("\\\"quoted\\\""));
+        assert!(script.contains("\\n"));
+        assert!(!script.contains('\n'));
+        let many: Vec<PathBuf> = (0..50).map(|n| PathBuf::from(format!("/p{n}"))).collect();
+        assert_eq!(drop_script(&many).matches("/p").count(), 20);
     }
 
     #[test]

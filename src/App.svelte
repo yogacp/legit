@@ -10,6 +10,7 @@
   import TabBar from './TabBar.svelte';
   import Workspace from './Workspace.svelte';
   import { api, errorText, initToken, openRepoWindow } from './lib/api.js';
+  import { droppedFolder } from './lib/drop.js';
   import { closeTab, openTab, parseRecent, parseTabs, pushRecent, repoLabel, tabAt, updateTab } from './lib/tabs.js';
   import { cycleTheme, theme } from './lib/theme.svelte.js';
 
@@ -81,6 +82,8 @@
   let dialog = $state(null);
   let repoView = $state();
   let workspace = $state();
+  let dragOver = $state(false);
+  let dropNote = $state('');
 
   const repo = $derived(tabState.active);
   const activeTab = $derived(tabState.tabs.find((t) => t.repo === repo));
@@ -254,11 +257,43 @@
     else document.title = meta && !meta.root ? 'Choose workspace · Legit' : 'Repositories · Legit';
   });
 
+  const firstRun = $derived(Boolean(meta) && !meta.root);
+
+  // The desktop app reports a dropped folder with its path; a browser never tells a page where a dropped folder is
+  async function onFolderDrop(event) {
+    dragOver = false;
+    if (!firstRun) return;
+    const dropped = droppedFolder(event.detail);
+    if (!dropped) return;
+    dropNote = '';
+    try {
+      await chooseWorkspace(dropped.path);
+    } catch (error) {
+      dropNote = errorText(error);
+    }
+  }
+
+  function onBrowserDrop(event) {
+    event.preventDefault();
+    dragOver = false;
+    dropNote = 'A browser does not tell Legit where a dropped folder is. Use Scan a directory instead.';
+  }
+
   // The desktop app's menu (Legit › Settings… / File › Settings…) sends this; the page gets no other way in
   onMount(() => {
     const open = () => openSettings();
+    const over = () => (dragOver = firstRun);
+    const leave = () => (dragOver = false);
     window.addEventListener('legit:open-settings', open);
-    return () => window.removeEventListener('legit:open-settings', open);
+    window.addEventListener('legit:drop', onFolderDrop);
+    window.addEventListener('legit:drag-enter', over);
+    window.addEventListener('legit:drag-leave', leave);
+    return () => {
+      window.removeEventListener('legit:open-settings', open);
+      window.removeEventListener('legit:drop', onFolderDrop);
+      window.removeEventListener('legit:drag-enter', over);
+      window.removeEventListener('legit:drag-leave', leave);
+    };
   });
 
   onMount(async () => {
@@ -375,7 +410,19 @@
           Legit lists the git repositories inside this folder and clones new ones into it. Pick the folder where you keep your projects; you can
           change it later.
         </p>
-        <FolderPicker onchoose={chooseWorkspace} onunauthorized={() => (unauthorized = true)} />
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="dropzone"
+          class:over={dragOver}
+          ondragover={(e) => (e.preventDefault(), (dragOver = true))}
+          ondragleave={() => (dragOver = false)}
+          ondrop={onBrowserDrop}
+        >
+          <span class="drop-icon" aria-hidden="true"><Icon name="folder-open" size={40} /></span>
+          <p class="drop-text">Drag and drop a folder or</p>
+          <button class="btn" type="button" onclick={() => (dialog = 'workspace')}>Scan a directory</button>
+        </div>
+        {#if dropNote}<p class="drop-note" role="alert">{dropNote}</p>{/if}
       </main>
     {:else if meta}
       {#if repo}
@@ -427,7 +474,7 @@
 {:else if dialog === 'doctor'}
   <DoctorDialog {repo} onclose={() => (dialog = null)} onunauthorized={() => (unauthorized = true)} />
 {:else if dialog === 'workspace'}
-  <Dialog title="Change workspace folder" onclose={() => (dialog = null)} xl>
+  <Dialog title={firstRun ? 'Choose your workspace folder' : 'Change workspace folder'} onclose={() => (dialog = null)} xl>
     <FolderPicker
       start={meta?.rootPath}
       current={meta?.rootPath}
@@ -575,6 +622,38 @@
     margin: 0 auto;
     padding: 40px 16px 24px;
     overflow-y: auto;
+  }
+  .dropzone {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px 16px;
+    margin-top: 24px;
+    padding: 48px 24px;
+    border: 1.5px dashed var(--hairline-strong);
+    border-radius: var(--r-lg);
+    color: var(--muted);
+    transition:
+      border-color var(--ease),
+      background-color var(--ease);
+  }
+  .dropzone.over {
+    border-color: var(--ink);
+    background: var(--canvas-soft);
+  }
+  .drop-icon {
+    display: inline-flex;
+    color: var(--hairline-strong);
+  }
+  .drop-text {
+    color: var(--muted);
+    font-size: 16px;
+  }
+  .drop-note {
+    margin-top: 12px;
+    color: var(--error-text);
+    font-size: 13px;
   }
   .first-run h1 {
     margin-bottom: 8px;
