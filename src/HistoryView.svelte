@@ -14,6 +14,8 @@
   let { repoApi, status, branches, onchanged, onnotice, onswitch, onworktree, onunauthorized } = $props();
 
   const PAGE = 300;
+  const AI_CHUNK = 500;
+  const AI_SOURCES = { notes: 'recorded in git notes', trailer: 'named in the commit message', author: 'the commit author', log: 'matched in the Claude Code logs' };
   const STATUS_NAMES = { A: 'added', M: 'modified', D: 'deleted', R: 'renamed', C: 'copied', T: 'type changed' };
   const RESET_MODES = [
     ['soft', 'Soft', 'Keep all changes staged. Only the branch moves.'],
@@ -29,6 +31,8 @@
   let loadError = $state('');
   let cursor = $state(0);
   let tags = $state([]);
+  // hash → { agent, model, source, confidence } or null, filled after each page of history
+  let ai = $state({});
   let remoteBranches = $state([]);
 
   let details = $state(null);
@@ -98,6 +102,8 @@
       const page = await repoApi.history({ scope, remotes: showRemotes, skip: append ? commits.length : 0, limit: PAGE });
       commits = append ? [...commits, ...page.commits] : page.commits;
       hasMore = page.hasMore;
+      if (!append) ai = {};
+      loadAi(page.commits);
       loadError = '';
       if (!append) {
         const index = keep ? commits.findIndex((c) => c.hash === keep) : -1;
@@ -109,6 +115,26 @@
     } finally {
       loading = false;
     }
+  }
+
+  // The AI labels are extra: the history shows without them while they load
+  async function loadAi(list) {
+    const missing = list.map((c) => c.hash).filter((hash) => !Object.hasOwn(ai, hash));
+    for (let i = 0; i < missing.length; i += AI_CHUNK) {
+      try {
+        const { commits: found } = await repoApi.ai(missing.slice(i, i + AI_CHUNK));
+        ai = { ...ai, ...found };
+      } catch (error) {
+        fail(error);
+        return;
+      }
+    }
+  }
+
+  const aiName = (info) => `${info.model ?? info.agent}${info.confidence === 'estimated' ? ' (estimated)' : ''}`;
+  function aiSource(info) {
+    if (info.confidence === 'estimated') return `estimated: ${info.edited} of ${info.files} changed ${info.files === 1 ? 'file was' : 'files were'} edited in Claude Code before this commit`;
+    return AI_SOURCES[info.source] ?? info.source;
   }
 
   export async function refresh() {
@@ -650,6 +676,10 @@
                   <Icon name={ref.type === 'tag' ? 'tag' : ref.type === 'remote' ? 'cloud' : 'git-branch'} size={12} />{refLabel(ref)}
                 </span>
               {/each}
+              {#if ai[commit.hash]}
+                {@const info = ai[commit.hash]}
+                <span class="badge ai" class:estimated={info.confidence === 'estimated'} title="AI: {aiName(info)}">AI<span class="sr-only">: {aiName(info)}</span></span>
+              {/if}
               <span class="subject">{commit.subject}</span>
             </span>
             <span class="c-author" title={commit.email}>{commit.author}</span>
@@ -697,6 +727,14 @@
               {#if details.committer.name !== details.author.name || details.committer.email !== details.author.email}
                 <dt>Committer</dt>
                 <dd>{details.committer.name} &lt;{details.committer.email}&gt;</dd>
+              {/if}
+              {#if ai[details.hash]}
+                {@const info = ai[details.hash]}
+                <dt>AI</dt>
+                <dd>
+                  <code>{info.model ?? 'model not recorded'}</code>
+                  <span class="ai-source">· {info.agent}, {aiSource(info)}</span>
+                </dd>
               {/if}
             </dl>
             {#if details.message.includes('\n')}
@@ -1096,6 +1134,17 @@
     font-variant-ligatures: none;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .badge.ai {
+    font-family: var(--sans);
+    letter-spacing: 0.4px;
+  }
+  .badge.ai.estimated {
+    border-style: dashed;
+  }
+  .ai-source {
+    color: var(--muted);
+    font-size: 12px;
   }
   .badge.current {
     border-color: var(--ink);
