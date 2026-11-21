@@ -1,9 +1,9 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
   import { errorText } from './lib/api.js';
 
-  let { repo, repoApi, openInfo, onclose, ontemplate, onremotes, onunauthorized } = $props();
+  let { repo, repoApi, openInfo, initialTab = 'template', onclose, ontemplate, onremotes, onunauthorized } = $props();
 
   const TABS = [
     ['template', 'Commit template'],
@@ -15,7 +15,7 @@
     ['custom', 'Custom (this repository only)'],
   ];
 
-  let tab = $state('template');
+  let tab = $state(untrack(() => initialTab));
   let loaded = $state(false);
   let error = $state('');
   let busy = $state(false);
