@@ -11,7 +11,7 @@
   import { localNameOf } from './lib/branch-filter.js';
   import { layoutGraph } from './lib/graph.js';
 
-  let { repoApi, status, branches, onchanged, onnotice, onswitch, onunauthorized } = $props();
+  let { repoApi, status, branches, onchanged, onnotice, onswitch, onworktree, onunauthorized } = $props();
 
   const PAGE = 300;
   const STATUS_NAMES = { A: 'added', M: 'modified', D: 'deleted', R: 'renamed', C: 'copied', T: 'type changed' };
@@ -360,6 +360,7 @@
       { separator: true },
       { label: 'Tag…', onselect: () => (dialog = { kind: 'tag', title: `Tag ${short(commit.hash)}`, name: '', message: '' }) },
       { label: 'Branch…', onselect: () => (dialog = { kind: 'branch', title: `New branch at ${short(commit.hash)}`, name: '', checkout: true }) },
+      { label: 'Worktree…', onselect: () => onworktree?.(commit) },
       { label: 'Archive (zip)', onselect: () => downloadWith(() => repoApi.downloadArchive(commit.hash)) },
       { separator: true },
       {

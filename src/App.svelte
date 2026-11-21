@@ -10,7 +10,7 @@
   import TabBar from './TabBar.svelte';
   import Workspace from './Workspace.svelte';
   import { api, errorText, initToken, openRepoWindow } from './lib/api.js';
-  import { closeTab, openTab, parseRecent, parseTabs, pushRecent, tabAt, updateTab } from './lib/tabs.js';
+  import { closeTab, openTab, parseRecent, parseTabs, pushRecent, repoLabel, tabAt, updateTab } from './lib/tabs.js';
   import { cycleTheme, theme } from './lib/theme.svelte.js';
 
   // A link that still carries the token (npm start, or "open in a new window") starts with a fresh set of tabs;
@@ -55,6 +55,7 @@
         ['c', 'Write a commit message'],
         ['Ctrl / ⌘ Enter', 'Commit from the message box'],
         ['h / w', 'Switch to History / Working copy'],
+        ['b, New worktree…', 'Add a worktree; the Worktrees view then appears beside History'],
       ],
     ],
     [
@@ -249,7 +250,7 @@
   $effect(() => {
     const branch = repoStatus?.branch === '(detached)' ? 'detached HEAD' : repoStatus?.branch;
     if (settingsOpen) document.title = 'Settings · Legit';
-    else if (repo) document.title = branch ? `${repo} · ${branch} · Legit` : `${repo} · Legit`;
+    else if (repo) document.title = `${repoLabel(repo, rootName)}${branch ? ` · ${branch}` : ''} · Legit`;
     else document.title = meta && !meta.root ? 'Choose workspace · Legit' : 'Repositories · Legit';
   });
 
@@ -389,6 +390,9 @@
             onunauthorized={() => (unauthorized = true)}
             onclose={() => closeRepoTab(repo)}
             ondoctor={() => (dialog = 'doctor')}
+            onopentab={navigate}
+            onopenwindow={(name) => (openRepoWindow(name) ? null : BLOCKED)}
+            onclosetab={closeRepoTab}
           />
         {/key}
       {:else}

@@ -127,6 +127,14 @@ export function repoApi(repo) {
     cancelSync: () => post('/api/sync/cancel', {}, r),
     rebasePlan: (base) => get('/api/rebase/plan', { ...r, base }),
     rebase: (base, steps) => post('/api/rebase', { base, steps, confirm: true }, r),
+
+    worktrees: (withStatus = false) => get('/api/worktrees', { ...r, ...(withStatus ? { status: '1' } : {}) }),
+    addWorktree: (body) => post('/api/worktree/add', body, r),
+    removeWorktree: (path, confirmName) =>
+      post('/api/worktree/remove', { path, confirm: true, ...(confirmName === undefined ? {} : { force: true, confirmName }) }, r),
+    lockWorktree: (path, reason) => post('/api/worktree/lock', { path, reason }, r),
+    unlockWorktree: (path) => post('/api/worktree/unlock', { path }, r),
+    pruneWorktrees: () => post('/api/worktree/prune', { confirm: true }, r),
   };
 }
 
