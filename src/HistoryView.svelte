@@ -13,7 +13,7 @@
   import { layoutGraph } from './lib/graph.js';
   import { parseTrack, trackText } from './lib/track.js';
 
-  let { repoApi, status, branches, onchanged, onnotice, onswitch, onworktree, onpush, onunauthorized } = $props();
+  let { repoApi, status, branches, onchanged, onnotice, onswitch, onworktree, onpush, openInfo = null, onopen, onunauthorized } = $props();
 
   const PAGE = 300;
   const AI_CHUNK = 500;
@@ -302,6 +302,16 @@
       { label: `Delete ${b.name}…`, danger: true, disabled: here, reason: 'Switch to another branch first', onselect: () => (branchDialog = { kind: 'delete', branch: b }) },
       { separator: true },
       { label: 'Copy branch name', onselect: () => copyText(b.name, 'branch name') },
+      ...(openInfo?.enabled
+        ? [
+            {
+              label: 'Create Pull Request…',
+              disabled: !openInfo.remote,
+              reason: 'This repository has no remote with a web page',
+              onselect: () => onopen?.('pull-request', { branch: b.name }),
+            },
+          ]
+        : []),
     ];
   }
 

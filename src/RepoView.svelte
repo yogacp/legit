@@ -48,6 +48,7 @@
   };
 
   const api = $derived(repoApi(repo));
+  const FILE_MANAGER = /Mac/i.test(navigator.userAgent) ? 'Finder' : /Win/i.test(navigator.userAgent) ? 'Explorer' : 'the file manager';
 
   let ready = $state(false);
   let loadError = $state('');
@@ -69,6 +70,7 @@
   let historyView = $state();
   let worktreesView = $state();
   let worktrees = $state([]);
+  let openInfo = $state(null);
   let worktreeDialog = $state(null);
   let branchSwitcher = $state();
   let syncBar = $state();
@@ -167,6 +169,7 @@
       loadError = '';
       onstatus?.(status);
       loadWorktrees();
+      loadOpenInfo();
       cursor.files = Math.min(cursor.files, Math.max(fileItems.length - 1, 0));
       pickedKeys = pickedKeys.filter((key) => fileItems.some((item) => item.key === key));
       cursor.commits = Math.min(cursor.commits, Math.max(commits.length - 1, 0));
@@ -184,6 +187,23 @@
       worktrees = (await api.worktrees()).worktrees;
     } catch {
       worktrees = [];
+    }
+  }
+
+  // The open-in buttons only appear when this server can start programs on the user's computer
+  async function loadOpenInfo() {
+    try {
+      openInfo = await api.openInfo();
+    } catch {
+      openInfo = null;
+    }
+  }
+
+  async function openTarget(target, extra) {
+    try {
+      await api.openTarget(target, extra);
+    } catch (error) {
+      say('error', errorText(error));
     }
   }
 
@@ -517,6 +537,26 @@
           oncreate={createBranch}
           onworktree={() => openWorktreeDialog()}
         />
+        {#if openInfo?.enabled}
+          <div class="open-tools" role="group" aria-label="Open this repository">
+            <button
+              class="icon-btn"
+              type="button"
+              disabled={!openInfo.remote}
+              onclick={() => openTarget('remote')}
+              aria-label="View remote in the browser"
+              title={openInfo.remote ? `View remote: ${openInfo.remote.url}` : 'This repository has no remote with a web page'}
+            >
+              <Icon name="globe-simple" />
+            </button>
+            <button class="icon-btn" type="button" onclick={() => openTarget('folder')} aria-label="Show in {FILE_MANAGER}" title="Show in {FILE_MANAGER}">
+              <Icon name="folder-open" />
+            </button>
+            <button class="icon-btn" type="button" onclick={() => openTarget('terminal')} aria-label="Open in Terminal" title="Open in Terminal">
+              <Icon name="terminal-window" />
+            </button>
+          </div>
+        {/if}
       </div>
       <SyncBar bind:this={syncBar} repoApi={api} {status} onchanged={refreshAll} onnotice={say} {onunauthorized} />
     </div>
@@ -536,6 +576,8 @@
         onswitch={(target) => switchBranch(target)}
         onworktree={(commit) => openWorktreeDialog({ hash: commit.hash, label: commit.hash.slice(0, 7) })}
         onpush={(body) => syncBar?.startSync(body)}
+        {openInfo}
+        onopen={openTarget}
         {onunauthorized}
       />
     {:else if mode === 'worktrees'}
@@ -889,6 +931,10 @@
   }
   .mode-btn:hover {
     color: var(--ink);
+  }
+  .open-tools {
+    display: inline-flex;
+    gap: 2px;
   }
   .mode-count {
     margin-left: 2px;

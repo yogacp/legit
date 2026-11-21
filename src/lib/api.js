@@ -129,6 +129,8 @@ export function repoApi(repo) {
     cancelSync: () => post('/api/sync/cancel', {}, r),
     rebasePlan: (base) => get('/api/rebase/plan', { ...r, base }),
     rebase: (base, steps) => post('/api/rebase', { base, steps, confirm: true }, r),
+    openInfo: () => get('/api/open/info', r),
+    openTarget: (target, extra = {}) => post('/api/open', { target, ...extra }, r),
     renameBranch: (name, newName) => post('/api/branch/rename', { name, newName }, r),
     deleteBranch: (name, { force = false, confirmName } = {}) =>
       post('/api/branch/delete', { name, confirm: true, ...(force ? { force: true } : {}), ...(confirmName === undefined ? {} : { confirmName }) }, r),
