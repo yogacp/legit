@@ -137,7 +137,14 @@ The buttons above every repository run in the background with progress and **Can
 
 ## Settings
 
-The gear button next to Help opens Settings; in the desktop app also **Legit › Settings…** (`⌘,`) on macOS and **File › Settings…** (`Ctrl+,`) on Windows and Linux. It holds the theme (System, Light, Dark), the workspace folder with **Change** (unless it is fixed by the environment or the command line), the keyboard shortcuts, and **About**: the Legit, Node.js and git versions and the folder where Legit keeps its settings. `Esc` or the close button returns to where you were; the address `?settings` opens it directly. The footer always shows the Legit version.
+The gear button next to Help opens Settings; in the desktop app also **Legit › Settings…** (`⌘,`) on macOS and **File › Settings…** (`Ctrl+,`) on Windows and Linux. It holds the theme (System, Light, Dark), the workspace folder with **Change** (unless it is fixed by the environment or the command line), the keyboard shortcuts, and **About**: the Legit, Node.js and git versions and the folder where Legit keeps its settings. It also holds the **default commit template**, the AI model settings, and the keyboard shortcuts. `Esc` or the close button returns to where you were; the address `?settings` opens it directly. The footer always shows the Legit version.
+
+### Repository settings
+
+The gear next to the branch button opens the settings of one repository, with two tabs:
+
+- **Commit template**: None, Default (the template from Settings) or Custom (text for this repository only). The text fills the commit message box when it is empty, and again after each commit; Legit does not commit a message that is only the template. Lines are committed as written, including lines that start with `#`. The mode is saved in the repository's git config as `legit.commitTemplateMode`, and a custom text in `.git/legit/commit-template.txt`; `commit.template` is left alone, so a terminal's git is not changed.
+- **Remotes**: every remote with its address, and **Add**, **Edit** (change the address) and **Remove** (asks first). Addresses must be `https://…` or `git@host:owner/repo.git`, never with a login or token in them; a login already in an address is hidden. **Edit config file…** opens `.git/config` in the system editor when Legit runs on your computer.
 
 ## Doctor
 
