@@ -146,6 +146,12 @@ The gear next to the branch button opens the settings of one repository, with tw
 - **Commit template**: None, Default (the template from Settings) or Custom (text for this repository only). The text fills the commit message box when it is empty, and again after each commit; Legit does not commit a message that is only the template. Lines are committed as written, including lines that start with `#`. The mode is saved in the repository's git config as `legit.commitTemplateMode`, and a custom text in `.git/legit/commit-template.txt`; `commit.template` is left alone, so a terminal's git is not changed.
 - **Remotes**: every remote with its address, and **Add**, **Edit** (change the address) and **Remove** (asks first). Addresses must be `https://…` or `git@host:owner/repo.git`, never with a login or token in them; a login already in an address is hidden. **Edit config file…** opens `.git/config` in the system editor when Legit runs on your computer.
 
+## Desktop menu bar
+
+The desktop app has a menu bar whose items do what the buttons and keys in the page do. The menu sends the page one of a fixed list of action names (`legit:menu` events, listed in `src/lib/menu.js` and `src-tauri/src/main.rs`, which a test keeps identical); the pages still get no Tauri commands, so the menu cannot read the page's state. Items are therefore always enabled, and an action that does not apply (for example Push with no repository open) does nothing. In a browser the same things stay on the buttons and keys.
+
+- **File**: **New…** (`⌘N`) opens the picker on the clone form, **Open…** (`⌘O`) opens the picker, **Close Tab** (`⌘W`) closes the active tab. Settings… is in the app menu on macOS and in File elsewhere. There is no Open Recent item (the picker lists Recent repositories), because a menu that changes with the page's state would need the page to call the app.
+
 ## Doctor
 
 ```bash

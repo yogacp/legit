@@ -7,12 +7,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
 use tauri::path::BaseDirectory;
 use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{
-    AppHandle, DragDropEvent, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, Window,
-    WindowEvent, Wry,
+    AppHandle, DragDropEvent, Manager, RunEvent, Url, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, Window, WindowEvent, Wry,
 };
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
@@ -20,6 +20,9 @@ use tauri_plugin_shell::ShellExt;
 const SETTINGS_MENU_ID: &str = "settings";
 /// The page listens for this event; the menu has no other way in because the pages get no Tauri commands
 const OPEN_SETTINGS_SCRIPT: &str = "window.dispatchEvent(new Event('legit:open-settings'))";
+/// Menu items that tell the page what to do. Each id is an action name the page accepts (src/lib/menu.js);
+/// the list is checked against that file by tests/menu.test.js. Nothing else is ever sent to a page.
+const MENU_ACTIONS: &[&str] = &["new", "open", "close-tab"];
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 static WINDOW_COUNT: AtomicUsize = AtomicUsize::new(0);
 
@@ -250,59 +253,119 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// The default menu (keeps Edit, so copy and paste work) plus Settings…: in the app menu on macOS,
-/// in File on Windows, and in a File menu of its own on Linux, which has none by default.
+/// The script that delivers a menu action to the page, or nothing for an id that is not an action.
+/// The action is a fixed name from MENU_ACTIONS, never text from the page or the user.
+fn menu_script(action: &str) -> Option<String> {
+    MENU_ACTIONS.contains(&action).then(|| {
+        format!("window.dispatchEvent(new CustomEvent('legit:menu', {{ detail: '{action}' }}))")
+    })
+}
+
+fn item(
+    app: &AppHandle,
+    id: &str,
+    text: &str,
+    accelerator: Option<&str>,
+) -> tauri::Result<MenuItem<Wry>> {
+    MenuItem::with_id(app, id, text, true, accelerator)
+}
+
+/// The menu bar: File, Edit and Window like any app, plus the actions of Legit. On macOS Settings… sits in the
+/// app menu; on Windows and Linux it is in File.
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let menu = Menu::default(app)?;
-    let settings = MenuItem::with_id(
-        app,
-        SETTINGS_MENU_ID,
-        "Settings…",
-        true,
-        Some("CmdOrCtrl+,"),
-    )?;
+    let separator = || PredefinedMenuItem::separator(app);
+    let settings = item(app, SETTINGS_MENU_ID, "Settings…", Some("CmdOrCtrl+,"))?;
+    let menu = Menu::new(app)?;
+
     if cfg!(target_os = "macos") {
-        // The first submenu is the app menu: About, separator, Services, …
-        if let Some(MenuItemKind::Submenu(app_submenu)) = menu.items()?.into_iter().next() {
-            app_submenu.insert(&settings, 2)?;
-            app_submenu.insert(&PredefinedMenuItem::separator(app)?, 3)?;
-        }
-    } else if cfg!(target_os = "windows") {
-        let file = menu.items()?.into_iter().find_map(|item| match item {
-            MenuItemKind::Submenu(submenu) if submenu.text().ok().as_deref() == Some("File") => {
-                Some(submenu)
-            }
-            _ => None,
-        });
-        if let Some(file) = file {
-            file.prepend(&settings)?;
-            file.insert(&PredefinedMenuItem::separator(app)?, 1)?;
-        }
-    } else {
-        let file = Submenu::with_items(
+        let app_submenu = Submenu::with_items(
             app,
-            "File",
+            "Legit",
             true,
             &[
+                &PredefinedMenuItem::about(app, None, None)?,
+                &separator()?,
                 &settings,
-                &PredefinedMenuItem::separator(app)?,
+                &separator()?,
+                &PredefinedMenuItem::services(app, None)?,
+                &separator()?,
+                &PredefinedMenuItem::hide(app, None)?,
+                &PredefinedMenuItem::hide_others(app, None)?,
+                &PredefinedMenuItem::show_all(app, None)?,
+                &separator()?,
                 &PredefinedMenuItem::quit(app, None)?,
             ],
         )?;
-        menu.prepend(&file)?;
+        menu.append(&app_submenu)?;
     }
+
+    let new = item(app, "new", "New…", Some("CmdOrCtrl+N"))?;
+    let open = item(app, "open", "Open…", Some("CmdOrCtrl+O"))?;
+    let close_tab = item(app, "close-tab", "Close Tab", Some("CmdOrCtrl+W"))?;
+    let file = Submenu::new(app, "File", true)?;
+    file.append_items(&[&new, &open, &separator()?, &close_tab])?;
+    if !cfg!(target_os = "macos") {
+        file.append_items(&[
+            &separator()?,
+            &settings,
+            &separator()?,
+            &PredefinedMenuItem::quit(app, None)?,
+        ])?;
+    }
+    menu.append(&file)?;
+
+    menu.append(&Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &separator()?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?)?;
+
+    menu.append(&Submenu::with_items(
+        app,
+        "View",
+        true,
+        &[&PredefinedMenuItem::fullscreen(app, None)?],
+    )?)?;
+
+    let window = Submenu::with_id(app, WINDOW_SUBMENU_ID, "Window", true)?;
+    window.append_items(&[
+        &PredefinedMenuItem::minimize(app, None)?,
+        &PredefinedMenuItem::maximize(app, None)?,
+    ])?;
+    if cfg!(target_os = "macos") {
+        window.append_items(&[&separator()?, &PredefinedMenuItem::bring_all_to_front(app, None)?])?;
+    }
+    menu.append(&window)?;
     Ok(menu)
 }
 
-/// Settings opens in the window you are looking at, or the main window when none has focus.
-fn open_settings(app: &AppHandle) {
+/// Menu actions go to the window you are looking at, or the main window when none has focus.
+fn target_window(app: &AppHandle) -> Option<WebviewWindow> {
     let windows = app.webview_windows();
-    let target = windows
+    windows
         .values()
         .find(|window| window.is_focused().unwrap_or(false))
-        .or_else(|| windows.get("main"));
-    if let Some(window) = target {
-        let _ = window.eval(OPEN_SETTINGS_SCRIPT);
+        .or_else(|| windows.get("main"))
+        .cloned()
+}
+
+fn on_menu(app: &AppHandle, id: &str) {
+    let script = if id == SETTINGS_MENU_ID {
+        Some(OPEN_SETTINGS_SCRIPT.to_owned())
+    } else {
+        menu_script(id)
+    };
+    if let (Some(script), Some(window)) = (script, target_window(app)) {
+        let _ = window.eval(&script);
     }
 }
 
@@ -311,11 +374,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .menu(app_menu)
         .on_window_event(on_window_event)
-        .on_menu_event(|app, event| {
-            if event.id() == SETTINGS_MENU_ID {
-                open_settings(app);
-            }
-        })
+        .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .setup(|app| start(app))
         .build(tauri::generate_context!())
         .expect("error while starting Legit")
@@ -372,6 +431,24 @@ mod tests {
         assert!(!script.contains('\n'));
         let many: Vec<PathBuf> = (0..50).map(|n| PathBuf::from(format!("/p{n}"))).collect();
         assert_eq!(drop_script(&many).matches("/p").count(), 20);
+    }
+
+    #[test]
+    fn menu_actions_reach_the_page_only_from_the_fixed_list() {
+        assert_eq!(
+            menu_script("close-tab").unwrap(),
+            "window.dispatchEvent(new CustomEvent('legit:menu', { detail: 'close-tab' }))"
+        );
+        for id in ["", "settings", "close-tab'); alert(1); ('", "__tauri_window_menu__", "NEW"] {
+            assert!(menu_script(id).is_none(), "{id}");
+        }
+        let mut sorted = MENU_ACTIONS.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), MENU_ACTIONS.len(), "every action once");
+        assert!(MENU_ACTIONS
+            .iter()
+            .all(|a| a.chars().all(|c| c.is_ascii_lowercase() || c == '-')));
     }
 
     #[test]
