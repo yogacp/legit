@@ -36,6 +36,22 @@ const MENU_ACTIONS: &[&str] = &[
     "view-working",
     "view-history",
     "view-worktrees",
+    "repo-settings",
+    "refresh",
+    "commit",
+    "stash",
+    "push",
+    "pull",
+    "fetch",
+    "checkout",
+    "branch",
+    "merge",
+    "tag",
+    "archive",
+    "rebase",
+    "add-remote",
+    "view-remote",
+    "pull-request",
 ];
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 static WINDOW_COUNT: AtomicUsize = AtomicUsize::new(0);
@@ -275,6 +291,8 @@ fn menu_script(action: &str) -> Option<String> {
     })
 }
 
+/// A menu item; if the shortcut cannot be used the item is still there, only without it,
+/// so a bad shortcut can never stop the app from starting.
 fn item(
     app: &AppHandle,
     id: &str,
@@ -282,6 +300,7 @@ fn item(
     accelerator: Option<&str>,
 ) -> tauri::Result<MenuItem<Wry>> {
     MenuItem::with_id(app, id, text, true, accelerator)
+        .or_else(|_| MenuItem::with_id(app, id, text, true, None::<&str>))
 }
 
 /// The menu bar: File, Edit and Window like any app, plus the actions of Legit. On macOS Settings… sits in the
@@ -353,6 +372,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &item(app, "theme-dark", "Dark", None)?,
         ],
     )?;
+    menu.append(&repository_menu(app)?)?;
     menu.append(&Submenu::with_items(
         app,
         "View",
@@ -384,6 +404,40 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     }
     menu.append(&window)?;
     Ok(menu)
+}
+
+fn repository_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+    let separator = || PredefinedMenuItem::separator(app);
+    Submenu::with_items(
+        app,
+        "Repository",
+        true,
+        &[
+            &item(app, "repo-settings", "Repository Settings…", Some("CmdOrCtrl+Shift+,"))?,
+            &separator()?,
+            &item(app, "refresh", "Refresh", Some("CmdOrCtrl+R"))?,
+            &separator()?,
+            &item(app, "commit", "Commit…", Some("CmdOrCtrl+Shift+C"))?,
+            &item(app, "stash", "Stash Changes…", Some("CmdOrCtrl+Shift+S"))?,
+            &separator()?,
+            &item(app, "push", "Push", Some("CmdOrCtrl+Shift+P"))?,
+            &item(app, "pull", "Pull", Some("CmdOrCtrl+Shift+L"))?,
+            &item(app, "fetch", "Fetch", Some("CmdOrCtrl+Shift+F"))?,
+            &separator()?,
+            &item(app, "checkout", "Checkout…", Some("CmdOrCtrl+Alt+U"))?,
+            &separator()?,
+            &item(app, "branch", "Branch…", Some("CmdOrCtrl+Shift+B"))?,
+            &item(app, "merge", "Merge…", Some("CmdOrCtrl+Shift+M"))?,
+            &item(app, "tag", "Tag…", Some("CmdOrCtrl+Shift+T"))?,
+            &item(app, "archive", "Archive…", None)?,
+            &item(app, "rebase", "Interactive Rebase…", None)?,
+            &separator()?,
+            &item(app, "add-remote", "Add Remote…", None)?,
+            &separator()?,
+            &item(app, "view-remote", "View Remote", Some("CmdOrCtrl+Shift+W"))?,
+            &item(app, "pull-request", "Create Pull Request…", Some("CmdOrCtrl+Alt+P"))?,
+        ],
+    )
 }
 
 /// Menu actions go to the window you are looking at, or the main window when none has focus.
@@ -487,6 +541,27 @@ mod tests {
         assert!(MENU_ACTIONS
             .iter()
             .all(|a| a.chars().all(|c| c.is_ascii_lowercase() || c == '-')));
+    }
+
+    #[test]
+    fn every_shortcut_in_the_menu_is_one_the_menu_library_accepts() {
+        use std::str::FromStr;
+        let source = include_str!("main.rs");
+        let shortcuts: Vec<&str> = source
+            .split("Some(\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .filter(|text| text.starts_with("CmdOrCtrl"))
+            .collect();
+        assert!(shortcuts.len() >= 20, "found {}", shortcuts.len());
+        let mut seen = std::collections::HashSet::new();
+        for shortcut in shortcuts {
+            assert!(
+                muda::accelerator::Accelerator::from_str(shortcut).is_ok(),
+                "{shortcut}"
+            );
+            assert!(seen.insert(shortcut), "{shortcut} is used twice");
+        }
     }
 
     #[test]

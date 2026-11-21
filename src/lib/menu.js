@@ -14,6 +14,22 @@ export const MENU_ACTIONS = [
   'view-working',
   'view-history',
   'view-worktrees',
+  'repo-settings',
+  'refresh',
+  'commit',
+  'stash',
+  'push',
+  'pull',
+  'fetch',
+  'checkout',
+  'branch',
+  'merge',
+  'tag',
+  'archive',
+  'rebase',
+  'add-remote',
+  'view-remote',
+  'pull-request',
 ];
 
 // Handled by the app shell; the others are for the repository in the active tab

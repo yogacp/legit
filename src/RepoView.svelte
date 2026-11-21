@@ -73,6 +73,8 @@
   let worktrees = $state([]);
   let openInfo = $state(null);
   let repoSettingsOpen = $state(false);
+  let repoSettingsTab = $state('template');
+  let mergeDialog = $state(null);
   // The text the commit message box starts with (this repository's template mode decides which one)
   let template = $state('');
   let worktreeDialog = $state(null);
@@ -400,11 +402,90 @@
     };
   }
 
+  function openRepoSettings(tab = 'template') {
+    repoSettingsTab = tab;
+    repoSettingsOpen = true;
+  }
+
+  // Merge… from the menu: pick any other local or remote branch
+  async function openMergeDialog() {
+    if (operation) return say('error', `Finish or abort the ${operation} first`);
+    let remote = [];
+    try {
+      remote = (await api.remotes()).branches;
+    } catch (error) {
+      say('error', errorText(error));
+    }
+    const options = [
+      ...branches.filter((b) => !b.current).map((b) => ({ name: b.name, hash: b.hash, label: b.name })),
+      ...remote.map((b) => ({ name: b.name, hash: b.hash, label: b.name })),
+    ];
+    if (options.length === 0) return say('error', 'There is no other branch to merge');
+    mergeDialog = { options, value: options[0].name };
+  }
+
+  function submitMerge(event) {
+    event.preventDefault();
+    const { options, value } = mergeDialog;
+    const target = options.find((o) => o.name === value);
+    mergeDialog = null;
+    if (target) act(() => api.commitAction('merge', { hash: target.hash, ref: target.name }), `Merged ${target.name}`);
+  }
+
+  function tagHead() {
+    if (!status?.oid || status.oid === '(initial)') return say('error', 'There is no commit to tag yet');
+    dialog = {
+      type: 'prompt',
+      title: 'Tag the current commit',
+      label: 'Tag name',
+      placeholder: 'v1.0.0',
+      value: '',
+      required: true,
+      submitLabel: 'Create tag',
+      onsubmit: (name) => act(() => api.commitAction('tag', { hash: status.oid, name }), `Tagged ${name}`),
+    };
+  }
+
+  async function archiveHead() {
+    if (!status?.oid || status.oid === '(initial)') return say('error', 'There is no commit to archive yet');
+    try {
+      await api.downloadArchive(status.oid);
+    } catch (error) {
+      say('error', errorText(error));
+    }
+  }
+
   // What the desktop menu asks of the repository in this tab
   export function menuAction(action) {
-    if (action === 'view-working') switchMode('working');
-    else if (action === 'view-history') switchMode('history');
-    else if (action === 'view-worktrees' && showWorktrees) switchMode('worktrees');
+    const sync = (body) => syncBar?.startSync(body);
+    const actions = {
+      'view-working': () => switchMode('working'),
+      'view-history': () => switchMode('history'),
+      'view-worktrees': () => showWorktrees && switchMode('worktrees'),
+      'repo-settings': () => openRepoSettings(),
+      'add-remote': () => openRepoSettings('remotes'),
+      refresh: () => refreshAll(),
+      commit: async () => {
+        if (mode !== 'working') await switchMode('working');
+        messageField?.focus();
+      },
+      stash: () => stashPush(),
+      push: () => sync({ action: 'push' }),
+      pull: () => sync({ action: 'pull' }),
+      fetch: () => sync({ action: 'fetch' }),
+      checkout: () => !switchBlocked && branchSwitcher?.openMenu(),
+      branch: () => createBranch(''),
+      merge: () => openMergeDialog(),
+      tag: () => tagHead(),
+      archive: () => archiveHead(),
+      rebase: async () => {
+        await switchMode('history');
+        say('ok', 'Choose a commit, then “Rebase children … interactively…” in its menu');
+      },
+      'view-remote': () => openTarget('remote'),
+      'pull-request': () => openTarget('pull-request'),
+    };
+    actions[action]?.();
   }
 
   export async function focusPanel(id) {
@@ -565,7 +646,7 @@
           oncreate={createBranch}
           onworktree={() => openWorktreeDialog()}
         />
-        <button class="icon-btn" type="button" onclick={() => (repoSettingsOpen = true)} aria-label="Repository settings" title="Repository settings">
+        <button class="icon-btn" type="button" onclick={() => openRepoSettings()} aria-label="Repository settings" title="Repository settings">
           <Icon name="gear" />
         </button>
         {#if openInfo?.enabled}
@@ -852,11 +933,28 @@
     {repo}
     repoApi={api}
     {openInfo}
+    initialTab={repoSettingsTab}
     onclose={() => (repoSettingsOpen = false)}
     ontemplate={templateSaved}
     onremotes={refreshAll}
     {onunauthorized}
   />
+{/if}
+
+{#if mergeDialog}
+  <Dialog title="Merge into {status?.branch ?? 'the current branch'}" onclose={() => (mergeDialog = null)}>
+    <form onsubmit={submitMerge}>
+      <label class="field-label" for="merge-branch">Branch to merge</label>
+      <select id="merge-branch" class="field merge-select" bind:value={mergeDialog.value}>
+        {#each mergeDialog.options as option (option.name)}<option value={option.name}>{option.label}</option>{/each}
+      </select>
+      <p class="dialog-text merge-help">Git creates a merge commit, or fast-forwards when possible. Conflicts stop the merge so you can resolve them.</p>
+      <div class="dialog-actions">
+        <button class="btn" type="button" onclick={() => (mergeDialog = null)}>Cancel</button>
+        <button class="btn primary" type="submit">Merge</button>
+      </div>
+    </form>
+  </Dialog>
 {/if}
 
 {#if worktreeDialog}
@@ -1022,6 +1120,14 @@
     gap: 8px;
     padding: 12px 16px 16px;
     border-top: 1px solid var(--hairline);
+  }
+  .merge-select {
+    margin: 6px 0 12px;
+  }
+  .merge-help {
+    margin-bottom: 16px;
+    color: var(--muted);
+    font-size: 13px;
   }
   .prompt-field {
     margin: 6px 0 20px;

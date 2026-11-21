@@ -40,7 +40,9 @@ describe('who handles each action', () => {
   it('splits every action between the app shell and the repository, once', () => {
     expect([...APP_ACTIONS, ...REPO_ACTIONS].sort()).toEqual([...MENU_ACTIONS].sort());
     for (const action of APP_ACTIONS) expect(REPO_ACTIONS.has(action)).toBe(false);
-    expect([...REPO_ACTIONS].sort()).toEqual(['view-history', 'view-working', 'view-worktrees']);
+    expect([...REPO_ACTIONS].sort()).toEqual(
+      ['add-remote', 'archive', 'branch', 'checkout', 'commit', 'fetch', 'merge', 'pull', 'pull-request', 'push', 'rebase', 'refresh', 'repo-settings', 'stash', 'tag', 'view-history', 'view-remote', 'view-working', 'view-worktrees'].sort(),
+    );
   });
 
   it('flips only stored view choices that exist', () => {
