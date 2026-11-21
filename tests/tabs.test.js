@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closeTab, openTab, parseRecent, parseTabs, pickerSections, pushRecent, RECENT_LIMIT, tabAt, updateTab } from '../src/lib/tabs.js';
+import { closeTab, openTab, parseRecent, parseTabs, pickerSections, pushRecent, RECENT_LIMIT, repoLabel, tabAt, updateTab } from '../src/lib/tabs.js';
 
 const tab = (repo, extra = {}) => ({ repo, mode: 'working', draft: '', ...extra });
 const names = (state) => state.tabs.map((t) => t.repo);
@@ -83,5 +83,19 @@ describe('pickerSections', () => {
     expect(recent).toEqual(['team/api']);
     expect(groups).toEqual([{ folder: 'team', repos: ['team/api'] }]);
     expect(pickerSections(repos, ['shop'], 'nothing')).toEqual({ recent: [], groups: [] });
+  });
+});
+
+describe('repoLabel', () => {
+  it('shows the workspace name for the root, the folder name for an absolute worktree path, and relative names as they are', () => {
+    expect(repoLabel('.', 'work')).toBe('work');
+    expect(repoLabel('team/shop', 'work')).toBe('team/shop');
+    expect(repoLabel('/Users/me/trees/shop-feat', 'work')).toBe('shop-feat');
+    expect(repoLabel('D:\\trees\\shop-fix', 'work')).toBe('shop-fix');
+  });
+
+  it('keeps the Worktrees view of a stored tab', () => {
+    const state = parseTabs(JSON.stringify({ tabs: [{ repo: 'a', mode: 'worktrees' }, { repo: 'b', mode: 'other' }], active: 'a' }));
+    expect(state.tabs.map((t) => t.mode)).toEqual(['worktrees', 'working']);
   });
 });

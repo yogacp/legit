@@ -7,9 +7,11 @@ import { rebaseRoutes } from './rebase.js';
 import { parseBranches, parseLog, parseStash, parseStatus } from './parse.js';
 import { cap, withHunks, workingDiffArgs } from './patch.js';
 import { syncRoutes } from './sync.js';
+import { realOrNull, worktreeRoutes } from './worktree.js';
 import { HttpError, one, requireConfirm, safeBranchName, safeHash, safePath, safeStash } from './validate.js';
 
 const SWITCH_PREPARE = ['stash', 'commit'];
+const MAX_COMMITS = 200;
 const BLOCKING_OPERATIONS = ['merge', 'rebase', 'cherry-pick', 'revert'];
 // With literal pathspecs, git's internal ":/" clean after "stash -u" matches nothing and leaves untracked files behind.
 // Safe for every stash push here: none of them takes paths.
@@ -26,7 +28,7 @@ function pathList(body) {
   return paths.map(safePath);
 }
 
-export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh'], agentLogs = null, hook = null } = {}) {
+export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh'], workspace = null, agentLogs = null, hook = null } = {}) {
   const run = (args, options) => git(repo, args, options);
   const out = async (args, options) => (await run(args, options)).stdout;
 
@@ -96,13 +98,48 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     try {
       await run(switchArgs);
     } catch (error) {
+      const used = /(?:already used by worktree|already checked out) at '(.+)'/.exec(error.message ?? '');
+      if (used) {
+        const real = realOrNull(used[1]);
+        const worktree = real && workspace ? workspace.nameFor(real) : null;
+        throw new HttpError(409, `${target} is checked out in another worktree.${note ? ` ${note}.` : ''}`, { code: 'worktree', worktree });
+      }
       if (note) throw new HttpError(error.status ?? 409, `${error.message} ${note}.`);
       throw error;
     }
     return { ok: true, note };
   }
 
-  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, parentsOf, baseOf, switchBranch, runner, protocols, agentLogs, hook };
+  // Oldest first by ancestry: walk only from the commits down to their common base, so long histories stay cheap
+  async function historyOrder(hashes) {
+    const unique = [...new Set(hashes)];
+    if (unique.length < 2) return unique;
+    const wanted = new Set(unique);
+    const base = await run(['merge-base', '--octopus', ...unique], { ok: [0, 1] });
+    let newestFirst;
+    if (base.code === 0) {
+      const baseHash = base.stdout.trim();
+      newestFirst = (await out(['rev-list', '--topo-order', ...unique, '--not', baseHash])).split('\n').filter((h) => wanted.has(h));
+      if (wanted.has(baseHash)) newestFirst.push(baseHash);
+    } else {
+      // No common ancestor (unrelated histories): fall back to commit date
+      newestFirst = (await out(['rev-list', '--no-walk=sorted', ...unique])).split('\n').filter(Boolean);
+    }
+    return newestFirst.reverse();
+  }
+
+  // One hash (hash) or several (hashes, at most MAX_COMMITS), each resolved to a full commit hash, oldest first
+  async function commitList(hash, hashes) {
+    if (hashes === undefined) return [await resolveCommit(hash)];
+    if (!Array.isArray(hashes) || hashes.length === 0 || hashes.length > MAX_COMMITS) {
+      throw new HttpError(400, `hashes must list 1 to ${MAX_COMMITS} commits`);
+    }
+    const resolved = [];
+    for (const value of hashes) resolved.push(await resolveCommit(value));
+    return historyOrder(resolved);
+  }
+
+  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, commitList, parentsOf, baseOf, switchBranch, runner, protocols, workspace, agentLogs, hook };
 
   return {
     'GET /api/status': async () => {
@@ -228,6 +265,7 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     ...actionRoutes(ctx),
     ...syncRoutes(ctx),
     ...rebaseRoutes(ctx),
+    ...worktreeRoutes(ctx),
     ...aiRoutes(ctx),
   };
 }

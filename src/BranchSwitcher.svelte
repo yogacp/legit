@@ -4,7 +4,7 @@
   import { errorText } from './lib/api.js';
   import { branchOptions, localNameOf, newBranchName } from './lib/branch-filter.js';
 
-  let { branch, local, loadRemotes, disabledReason = '', onswitch, oncreate } = $props();
+  let { branch, local, loadRemotes, disabledReason = '', onswitch, oncreate, onworktree } = $props();
 
   const LISTBOX_ID = 'branch-switcher-list';
 
@@ -24,9 +24,11 @@
     ...groups.local.map((b) => ({ id: `local:${b.name}`, name: b.name, current: Boolean(b.current), remote: false })),
     ...groups.remote.map((b) => ({ id: `remote:${b.name}`, name: b.name, local: localNameOf(b), current: false, remote: true })),
     ...(createName || query.trim() === '' ? [{ id: 'create', name: createName, create: true }] : []),
+    ...(onworktree && query.trim() === '' ? [{ id: 'worktree', worktree: true }] : []),
   ]);
   const createOption = $derived(options.find((o) => o.create));
-  const branchCount = $derived(options.length - (createOption ? 1 : 0));
+  const worktreeOption = $derived(options.find((o) => o.worktree));
+  const branchCount = $derived(options.filter((o) => !o.create && !o.worktree).length);
   const optionId = (option) => `branch-option-${options.indexOf(option)}`;
 
   export function openMenu() {
@@ -56,7 +58,8 @@
   function choose(option) {
     if (!option) return;
     hide();
-    if (option.create) oncreate(option.name);
+    if (option.worktree) onworktree();
+    else if (option.create) oncreate(option.name);
     else if (!option.current) onswitch({ name: option.name, remote: option.remote, local: option.local ?? option.name });
   }
 
@@ -139,7 +142,7 @@
         {#if groups.local.length > 0}
           <div role="group" aria-labelledby="branch-group-local">
             <div class="group-label" id="branch-group-local" role="presentation">Local</div>
-            {#each options.filter((o) => !o.remote && !o.create) as option (option.id)}
+            {#each options.filter((o) => !o.remote && !o.create && !o.worktree) as option (option.id)}
               {@render row(option)}
             {/each}
           </div>
@@ -155,9 +158,10 @@
         {#if branchCount === 0 && !remote.loading}
           <p class="empty">No branch matches “{query.trim()}”.</p>
         {/if}
-        {#if createOption}
+        {#if createOption || worktreeOption}
           <div class="create-group">
-            {@render row(createOption)}
+            {#if createOption}{@render row(createOption)}{/if}
+            {#if worktreeOption}{@render row(worktreeOption)}{/if}
           </div>
         {/if}
       </div>
@@ -185,7 +189,10 @@
     onpointermove={() => (active = index)}
     onclick={() => choose(option)}
   >
-    {#if option.create}
+    {#if option.worktree}
+      <span class="mark" aria-hidden="true"><Icon name="folder" size={14} /></span>
+      <span class="create-label">New worktree…</span>
+    {:else if option.create}
       <span class="mark" aria-hidden="true"><Icon name="plus" size={14} /></span>
       {#if option.name}
         <span class="create-label">Create branch <code class="option-name" title={option.name}>{option.name}</code></span>

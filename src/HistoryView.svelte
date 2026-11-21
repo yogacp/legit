@@ -11,7 +11,7 @@
   import { localNameOf } from './lib/branch-filter.js';
   import { layoutGraph } from './lib/graph.js';
 
-  let { repoApi, status, branches, onchanged, onnotice, onswitch, onunauthorized } = $props();
+  let { repoApi, status, branches, onchanged, onnotice, onswitch, onworktree, onunauthorized } = $props();
 
   const PAGE = 300;
   const AI_CHUNK = 500;
@@ -43,6 +43,10 @@
   let menu = $state(null);
   let dialog = $state(null);
   let rebaseBase = $state(null);
+  let rebaseMarked = $state([]);
+  // Commits picked with Cmd/Ctrl or Shift; the actions menu then works on all of them
+  let picked = $state([]);
+  let anchor = null;
   let busy = $state(false);
   let list = $state();
   let detailsSeq = 0;
@@ -63,6 +67,9 @@
     return seen;
   });
   const selected = $derived(commits[cursor]);
+  const indexOf = $derived(new Map(commits.map((c, i) => [c.hash, i])));
+  // The list is newest first; actions and copies use oldest first
+  const pickedOldestFirst = $derived([...picked].filter((h) => indexOf.has(h)).sort((a, b) => indexOf.get(b) - indexOf.get(a)));
   const headHash = $derived(status?.oid ?? null);
   const branch = $derived(status?.branch && status.branch !== '(detached)' ? status.branch : null);
   const files = $derived((details?.files ?? []).map((f) => ({ ...f, key: `${f.orig ?? ''}>${f.path}` })));
@@ -238,6 +245,81 @@
     }
   }
 
+  async function copyShas(hashes) {
+    const text = hashes.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      onnotice?.('ok', `Copied ${hashes.length} SHA-1s`);
+    } catch {
+      dialog = { kind: 'copy', title: 'Copy SHA-1s', value: text };
+    }
+  }
+
+  function confirmMany({ title, text, label, action, hashes, success }) {
+    dialog = {
+      kind: 'confirm',
+      title,
+      text,
+      label,
+      onconfirm: () =>
+        run(async () => {
+          await repoApi.commitAction(action, { hashes });
+          picked = [];
+        }, success),
+    };
+  }
+
+  function multiMenuItems(hashes) {
+    const count = hashes.length;
+    const commitsPicked = hashes.map((h) => commits[indexOf.get(h)]);
+    const hasMerge = commitsPicked.some((c) => c.parents.length > 1);
+    const onCurrent = commitsPicked.filter((c) => headAncestors.has(c.hash)).length;
+    const oldest = commitsPicked[0];
+    const target = branch ?? 'HEAD';
+    return [
+      {
+        label: `Cherry pick ${count} commits…`,
+        disabled: hasMerge || onCurrent > 0,
+        reason: hasMerge ? 'Contains a merge commit; cherry-pick merges one at a time' : `${onCurrent} of them are already on ${target}`,
+        onselect: () =>
+          confirmMany({
+            title: `Cherry-pick ${count} commits onto ${target}?`,
+            text: 'Git applies them oldest first as new commits on the current branch. A conflict stops the series so you can resolve it, skip that commit or abort.',
+            label: `Cherry pick ${count} commits`,
+            action: 'cherry-pick',
+            hashes,
+            success: `Cherry-picked ${count} commits`,
+          }),
+      },
+      {
+        label: `Reverse ${count} commits…`,
+        disabled: hasMerge,
+        reason: 'Contains a merge commit; reverse merges one at a time',
+        onselect: () =>
+          confirmMany({
+            title: `Reverse ${count} commits?`,
+            text: 'Git adds a new commit undoing each of them, newest first (git revert). History is not rewritten.',
+            label: `Reverse ${count} commits`,
+            action: 'revert',
+            hashes,
+            success: `Reversed ${count} commits`,
+          }),
+      },
+      {
+        label: `Rebase interactively with these ${count} commits…`,
+        disabled: !branch || onCurrent < count || oldest.parents.length === 0,
+        reason: !branch ? 'Check out a branch first' : onCurrent < count ? `Only commits on ${target} can be rebased here` : 'The selection includes the first commit',
+        onselect: () => {
+          rebaseMarked = hashes;
+          rebaseBase = oldest.parents[0];
+        },
+      },
+      { separator: true },
+      { label: `Create patch (${count} commits)`, onselect: () => downloadWith(() => repoApi.downloadPatchSeries(hashes)) },
+      { label: `Copy ${count} SHA-1s`, onselect: () => copyShas(hashes) },
+    ];
+  }
+
   async function downloadWith(work) {
     try {
       const name = await work();
@@ -304,6 +386,7 @@
       { separator: true },
       { label: 'Tag…', onselect: () => (dialog = { kind: 'tag', title: `Tag ${short(commit.hash)}`, name: '', message: '' }) },
       { label: 'Branch…', onselect: () => (dialog = { kind: 'branch', title: `New branch at ${short(commit.hash)}`, name: '', checkout: true }) },
+      { label: 'Worktree…', onselect: () => onworktree?.(commit) },
       { label: 'Archive (zip)', onselect: () => downloadWith(() => repoApi.downloadArchive(commit.hash)) },
       { separator: true },
       {
@@ -343,7 +426,31 @@
 
   function openMenu(x, y, commit = selected) {
     if (!commit) return;
+    if (picked.length > 1 && picked.includes(commit.hash)) {
+      menu = { x, y, items: multiMenuItems(pickedOldestFirst), label: `Actions for ${picked.length} commits` };
+      return;
+    }
+    picked = [];
     menu = { x, y, items: menuItems(commit), label: `Actions for ${short(commit.hash)}` };
+  }
+
+  const rangeHashes = (from, to) => commits.slice(Math.min(from, to), Math.max(from, to) + 1).map((c) => c.hash);
+
+  function onRowClick(event, index) {
+    const hash = commits[index].hash;
+    if (event.metaKey || event.ctrlKey) {
+      // like Finder: the row already selected joins the selection
+      const base = picked.length > 0 || !commits[cursor] ? picked : [commits[cursor].hash];
+      picked = base.includes(hash) ? base.filter((h) => h !== hash) : [...base, hash];
+      anchor = index;
+    } else if (event.shiftKey) {
+      picked = rangeHashes(anchor ?? cursor, index);
+    } else {
+      picked = [];
+      anchor = index;
+    }
+    cursor = index;
+    list.focus();
   }
 
   function openMenuAtRow() {
@@ -363,7 +470,15 @@
   function onListKey(event) {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const last = commits.length - 1;
-    if (Object.hasOwn(STEP, event.key)) {
+    if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp') && last >= 0) {
+      anchor ??= cursor;
+      cursor = Math.min(Math.max(cursor + (event.key === 'ArrowDown' ? 1 : -1), 0), last);
+      picked = rangeHashes(anchor, cursor);
+    } else if (event.key === 'Escape' && picked.length > 0) {
+      picked = [];
+      anchor = null;
+      event.stopPropagation();
+    } else if (Object.hasOwn(STEP, event.key)) {
       if (last >= 0) cursor = Math.min(Math.max(cursor + STEP[event.key], 0), last);
     } else if (event.key === 'Home') cursor = 0;
     else if (event.key === 'End') cursor = Math.max(last, 0);
@@ -499,6 +614,7 @@
     <section class="log" aria-labelledby="log-title">
       <header class="toolbar">
         <h2 id="log-title" class="label">History <span class="count">{commits.length}{hasMore ? '+' : ''}</span></h2>
+        {#if picked.length > 0}<span class="picked-note" role="status">{picked.length} commit{picked.length === 1 ? '' : 's'} selected</span>{/if}
         <label class="inline">
           <span class="sr-only">Branches to show</span>
           <select bind:value={scope}>
@@ -533,6 +649,7 @@
         role="listbox"
         tabindex="0"
         aria-labelledby="log-title"
+        aria-multiselectable="true"
         aria-activedescendant={commits.length > 0 ? `commit-${cursor}` : undefined}
         aria-busy={loading}
         onkeydown={onListKey}
@@ -544,10 +661,12 @@
             id="commit-{index}"
             class="row"
             class:sel={index === cursor}
+            class:picked={picked.includes(commit.hash)}
             class:head={commit.hash === headHash}
             role="option"
-            aria-selected={index === cursor}
-            onclick={() => ((cursor = index), list.focus())}
+            aria-selected={picked.length > 0 ? picked.includes(commit.hash) : index === cursor}
+            onclick={(e) => onRowClick(e, index)}
+            onmousedown={(e) => e.shiftKey && e.preventDefault()}
             oncontextmenu={(e) => onRowContext(e, index)}
           >
             <CommitGraph {row} columns={layout.width} head={commit.hash === headHash} />
@@ -565,7 +684,7 @@
             </span>
             <span class="c-author" title={commit.email}>{commit.author}</span>
             <span class="c-date">{formatDate(commit.time)}</span>
-            <code class="c-sha">{short(commit.hash)}</code>
+            <code class="c-sha">{#if picked.includes(commit.hash)}<span class="pick" aria-hidden="true"><Icon name="check" size={12} /></span>{/if}{short(commit.hash)}</code>
           </li>
         {:else}
           <li class="empty" role="presentation">{loading ? 'Loading…' : loadError || 'No commits yet.'}</li>
@@ -674,9 +793,12 @@
   <RebaseEditor
     {repoApi}
     base={rebaseBase}
-    onclose={() => (rebaseBase = null)}
+    marked={rebaseMarked}
+    onclose={() => ((rebaseBase = null), (rebaseMarked = []))}
     ondone={(text, kind) => {
       rebaseBase = null;
+      rebaseMarked = [];
+      picked = [];
       onnotice?.(kind, text);
       onchanged?.();
       refresh();
@@ -956,6 +1078,21 @@
   }
   .row.sel {
     position: relative;
+  }
+  .row.picked,
+  .log:focus-within .row.picked {
+    background: var(--surface-strong);
+  }
+  .picked-note {
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .pick {
+    display: inline-flex;
+    margin-right: 4px;
+    color: var(--ink);
+    vertical-align: -1px;
   }
   .rows:focus-visible .row.sel::before {
     content: '';

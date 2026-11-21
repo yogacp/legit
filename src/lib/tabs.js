@@ -1,5 +1,12 @@
 export const RECENT_LIMIT = 8;
-const MODES = new Set(['working', 'history']);
+const MODES = new Set(['working', 'history', 'worktrees']);
+
+// A worktree outside the workspace is named by its absolute path; its folder name is enough on a tab
+export function repoLabel(repo, rootName) {
+  if (repo === '.') return rootName;
+  if (repo.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(repo)) return repo.split(/[\\/]/).filter(Boolean).pop() ?? repo;
+  return repo;
+}
 
 // A tab is one repository; the commit draft and the Working copy / History choice ride along
 function cleanTab(value) {
