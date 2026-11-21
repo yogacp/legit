@@ -226,6 +226,29 @@ describe('GET /api/ai', () => {
   });
 });
 
+describe('GET /api/ai across worktrees', () => {
+  it('estimates a commit made in a linked worktree from edits in that worktree', async () => {
+    const repo = makeRepo();
+    const linked = join(repo, '..', 'wörk tree');
+    sh(repo, 'worktree', 'add', '-q', '-b', 'side', linked);
+    commitAt(linked, BASE, 'base of side');
+    write(linked, 'side.txt', 'x\n');
+    const dir = logDir();
+    writeLog(dir, `${SESSION}.jsonl`, [assistant((BASE + 50) * 1000, 'claude-side', [{ name: 'Write', input: { file_path: join(linked, 'side.txt') } }])]);
+    const hash = commitAt(linked, BASE + 100, 'side by hand');
+
+    const server = await startServer(repo, { agentLogDir: dir });
+    try {
+      await server.post('/api/ai/agent-logs', { enabled: true });
+      await waitFor(async () => (await json(await server.get('/api/ai/agent-logs'))).indexedAt);
+      const { commits } = await json(await server.get(`/api/ai?hash=${hash}`));
+      expect(commits[hash]).toMatchObject({ model: 'claude-side', confidence: 'estimated', edited: 1, files: 1 });
+    } finally {
+      await server.close();
+    }
+  });
+});
+
 describe('post-commit hook', () => {
   let repo;
   let server;

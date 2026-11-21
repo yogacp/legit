@@ -1,7 +1,8 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { cleanModel } from './agent-logs.js';
 import { HttpError, safeHash } from './validate.js';
+import { listWorktrees, realOrNull } from './worktree.js';
 
 export const NOTES_REF = 'refs/notes/ai';
 const MAX_HASHES = 500;
@@ -123,17 +124,7 @@ export function hookScript({ node, script }) {
 
 export function aiRoutes({ repo, run, out, exclusive, agentLogs, hook }) {
   async function worktreeRoots() {
-    const roots = (await out(['worktree', 'list', '--porcelain']))
-      .split('\n')
-      .filter((line) => line.startsWith('worktree '))
-      .map((line) => {
-        try {
-          return realpathSync(line.slice('worktree '.length));
-        } catch {
-          return null;
-        }
-      })
-      .filter(Boolean);
+    const roots = (await listWorktrees(repo)).map((w) => realOrNull(w.path)).filter(Boolean);
     return roots.length > 0 ? roots : [repo];
   }
 
