@@ -61,6 +61,7 @@ const server = createApp({
   cloneProtocols: config.cloneProtocols,
   cloneTimeoutMs: config.cloneTimeoutMs,
   dataDir: DATA_DIR,
+  canOpen: ['127.0.0.1', '::1', 'localhost'].includes(config.host),
 });
 
 server.on('error', async (error) => {

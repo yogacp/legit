@@ -6,6 +6,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { createAgentLogs, defaultAgentLogDir } from './agent-logs.js';
 import { DEFAULT_HOOK } from './ai.js';
 import { createRoutes } from './api.js';
+import { systemOpener } from './open.js';
 import { createCloner, DEFAULT_PROTOCOLS } from './clone.js';
 import { parseGitVersion, repoChecks, systemChecks } from './doctor.js';
 import { git } from './git.js';
@@ -79,6 +80,9 @@ export function createApp({
   dataDir = null,
   agentLogDir = defaultAgentLogDir(),
   aiHook = DEFAULT_HOOK(PROJECT_DIR),
+  // Starting a browser, file manager or terminal only makes sense when the server runs on the computer in front of the user
+  canOpen = false,
+  opener = canOpen ? systemOpener : null,
 }) {
   let workspace = workspaceRoot ? createWorkspace(workspaceRoot) : null;
   // Asked once per server start; git does not change while Legit runs
@@ -145,7 +149,7 @@ export function createApp({
     if (Object.hasOwn(globalRoutes, key)) return globalRoutes[key];
     if (REPO_ROUTE_KEYS.has(key)) {
       const repo = await requireWorkspace().resolveRepo(one(query, 'repo'));
-      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols, workspace: requireWorkspace(), agentLogs, hook: aiHook }));
+      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols, workspace: requireWorkspace(), agentLogs, hook: aiHook, opener, canOpen }));
       return repoRoutes.get(repo)[key];
     }
     const known = [...Object.keys(globalRoutes), ...REPO_ROUTE_KEYS].some((k) => k.split(' ')[1] === pathname);

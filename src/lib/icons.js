@@ -8,6 +8,8 @@ import caretDown from '@phosphor-icons/core/regular/caret-down.svg?raw';
 import caretLeft from '@phosphor-icons/core/regular/caret-left.svg?raw';
 import caretRight from '@phosphor-icons/core/regular/caret-right.svg?raw';
 import folderOpen from '@phosphor-icons/core/regular/folder-open.svg?raw';
+import globeSimple from '@phosphor-icons/core/regular/globe-simple.svg?raw';
+import terminalWindow from '@phosphor-icons/core/regular/terminal-window.svg?raw';
 import cloud from '@phosphor-icons/core/regular/cloud.svg?raw';
 import dotsThree from '@phosphor-icons/core/regular/dots-three.svg?raw';
 import tag from '@phosphor-icons/core/regular/tag.svg?raw';
@@ -51,6 +53,8 @@ export const icons = {
   'caret-left': caretLeft,
   'caret-right': caretRight,
   'folder-open': folderOpen,
+  'globe-simple': globeSimple,
+  'terminal-window': terminalWindow,
   cloud,
   'dots-three': dotsThree,
   tag,
