@@ -123,6 +123,54 @@ describe('push', () => {
   });
 });
 
+describe('push to a chosen remote', () => {
+  let mirror;
+  beforeEach(() => {
+    mirror = join(makeRoot(), 'mirror.git');
+    sh(root, 'init', '-q', '--bare', mirror);
+    sh(alice, 'remote', 'add', 'mirror', mirror);
+  });
+
+  it('pushes the branch to the chosen remote and leaves origin and the upstream alone', async () => {
+    const originMain = rev(bare, 'refs/heads/main');
+    commit(alice, 'm.txt', 'm\n', 'for the mirror');
+    const job = await runJob({ action: 'push', remote: 'mirror' });
+    expect(job).toMatchObject({ status: 'done', kind: 'push', branch: 'main', remote: 'mirror' });
+    expect(rev(mirror, 'refs/heads/main')).toBe(rev(alice, 'HEAD'));
+    expect(rev(bare, 'refs/heads/main')).toBe(originMain);
+    expect(sh(alice, 'config', 'branch.main.remote').trim()).toBe('origin');
+  });
+
+  it('sets the upstream to the chosen remote only when the branch has none yet', async () => {
+    sh(alice, 'switch', '-q', '-c', 'feature/mirror');
+    commit(alice, 'f.txt', 'f\n', 'feature');
+    expect(await runJob({ action: 'push', remote: 'mirror' })).toMatchObject({ status: 'done', remote: 'mirror' });
+    expect(sh(alice, 'config', 'branch.feature/mirror.remote').trim()).toBe('mirror');
+    expect(rev(mirror, 'refs/heads/feature/mirror')).toBe(rev(alice, 'HEAD'));
+  });
+
+  it('treats the upstream remote named explicitly like a normal push', async () => {
+    commit(alice, 'o.txt', 'o\n', 'to origin');
+    expect(await runJob({ action: 'push', remote: 'origin' })).toMatchObject({ status: 'done', remote: 'origin' });
+    expect(rev(bare, 'refs/heads/main')).toBe(rev(alice, 'HEAD'));
+  });
+
+  it('refuses a remote that is not configured, before running git', async () => {
+    for (const remote of ['nope', '-o', '--upload-pack=x', '', 42, ['mirror']]) {
+      expect(await runJob({ action: 'push', remote }), JSON.stringify(remote)).toMatchObject({ httpStatus: 400 });
+    }
+    expect(sh(mirror, 'for-each-ref').trim()).toBe('');
+  });
+
+  it('keeps the force-push rules for another remote', async () => {
+    expect(await runJob({ action: 'push', remote: 'mirror', force: true, confirmName: 'main' })).toMatchObject({ httpStatus: 403 });
+    sh(alice, 'switch', '-q', '-c', 'shared');
+    commit(alice, 's.txt', '1\n', 'one');
+    expect(await runJob({ action: 'push', remote: 'mirror', force: true })).toMatchObject({ httpStatus: 400 });
+    expect(await runJob({ action: 'push', remote: 'mirror', force: true, confirmName: 'shared' })).toMatchObject({ status: 'done', force: true, remote: 'mirror' });
+  });
+});
+
 describe('remote safety', () => {
   it('blocks the ext:: transport configured in a repository', async () => {
     const marker = join(tmpdir(), `lazygit-ui-ext-${Date.now()}`);
