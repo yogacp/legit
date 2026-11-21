@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { APP_ACTIONS, isMenuAction, MENU_ACTIONS } from '../src/lib/menu.js';
+import { APP_ACTIONS, isMenuAction, MENU_ACTIONS, REPO_ACTIONS, TOGGLES } from '../src/lib/menu.js';
+import { DEFAULT_VIEW_PREFS, parseViewPrefs } from '../src/lib/view-prefs.js';
 
 const rust = readFileSync(new URL('../src-tauri/src/main.rs', import.meta.url), 'utf8');
 
@@ -32,5 +33,30 @@ describe('menu actions', () => {
     for (const action of MENU_ACTIONS) expect(isMenuAction(action)).toBe(true);
     for (const value of ['', 'settings', 'NEW', 'new ', undefined, null, 5, {}, ['new']]) expect(isMenuAction(value)).toBe(false);
     for (const action of APP_ACTIONS) expect(MENU_ACTIONS).toContain(action);
+  });
+});
+
+describe('who handles each action', () => {
+  it('splits every action between the app shell and the repository, once', () => {
+    expect([...APP_ACTIONS, ...REPO_ACTIONS].sort()).toEqual([...MENU_ACTIONS].sort());
+    for (const action of APP_ACTIONS) expect(REPO_ACTIONS.has(action)).toBe(false);
+    expect([...REPO_ACTIONS].sort()).toEqual(['view-history', 'view-working', 'view-worktrees']);
+  });
+
+  it('flips only stored view choices that exist', () => {
+    for (const [action, pref] of Object.entries(TOGGLES)) {
+      expect(APP_ACTIONS.has(action)).toBe(true);
+      expect(Object.hasOwn(DEFAULT_VIEW_PREFS, pref)).toBe(true);
+    }
+  });
+});
+
+describe('parseViewPrefs', () => {
+  it('keeps known booleans and falls back for everything else', () => {
+    expect(parseViewPrefs(null)).toEqual(DEFAULT_VIEW_PREFS);
+    expect(parseViewPrefs('not json')).toEqual(DEFAULT_VIEW_PREFS);
+    expect(parseViewPrefs('[]')).toEqual(DEFAULT_VIEW_PREFS);
+    expect(parseViewPrefs(JSON.stringify({ tabBar: false, sidebar: 'no', extra: true }))).toEqual({ ...DEFAULT_VIEW_PREFS, tabBar: false });
+    expect(Object.keys(parseViewPrefs(JSON.stringify({ evil: 1 })))).toEqual(Object.keys(DEFAULT_VIEW_PREFS));
   });
 });

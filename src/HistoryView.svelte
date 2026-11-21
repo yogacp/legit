@@ -11,6 +11,7 @@
   import { errorText } from './lib/api.js';
   import { localNameOf } from './lib/branch-filter.js';
   import { layoutGraph } from './lib/graph.js';
+  import { viewPrefs } from './lib/view-prefs.svelte.js';
   import { parseTrack, trackText } from './lib/track.js';
 
   let { repoApi, status, branches, onchanged, onnotice, onswitch, onworktree, onpush, openInfo = null, onopen, onunauthorized } = $props();
@@ -679,7 +680,8 @@
   });
 </script>
 
-<div class="history" id="main">
+<div class="history" class:no-refs={!viewPrefs.sidebar} id="main">
+  {#if viewPrefs.sidebar}
   <aside class="refs" aria-label="Branches, remotes and tags">
     <section>
       <h2>Branches</h2>
@@ -748,6 +750,7 @@
       </ul>
     </section>
   </aside>
+  {/if}
 
   <div class="main">
     <section class="log" aria-labelledby="log-title">
@@ -810,7 +813,7 @@
           >
             <CommitGraph {row} columns={layout.width} head={commit.hash === headHash} />
             <span class="c-desc">
-              {#each commit.refs.filter((r) => r.type !== 'head' || !commit.refs.some((x) => x.current)) as ref (ref.type + refLabel(ref))}
+              {#each commit.refs.filter((r) => (r.type !== 'head' || !commit.refs.some((x) => x.current)) && (r.type === 'tag' ? viewPrefs.tagLabels : viewPrefs.branchLabels)) as ref (ref.type + refLabel(ref))}
                 <span class="badge {ref.type}" class:current={ref.current}>
                   <Icon name={ref.type === 'tag' ? 'tag' : ref.type === 'remote' ? 'cloud' : 'git-branch'} size={12} />{refLabel(ref)}
                   {#if ref.type === 'branch'}{@render trackMark(trackOf.get(ref.name), true)}{/if}
@@ -1047,6 +1050,9 @@
     min-height: 0;
     min-width: 0;
     padding: 12px;
+  }
+  .history.no-refs {
+    grid-template-columns: minmax(0, 1fr);
   }
   .bottom,
   .details-col,
