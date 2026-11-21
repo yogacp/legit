@@ -88,6 +88,8 @@ When files have uncommitted changes (untracked files included), Legit asks first
 
 Switching is not available while a merge, rebase, cherry-pick or revert is in progress.
 
+Select several commits with `⌘`/`Ctrl`+click, `Shift`+click or `Shift ↑`/`↓` (`Esc` clears); the actions menu then offers **Cherry pick N commits** (oldest first onto the current branch), **Reverse N commits** (newest first), **Rebase interactively with these N commits** (opens the rebase editor from the parent of the oldest one, with a bar that sets the selected commits to Squash, Fixup, Drop or Pick), **Create patch** (one file with a patch per commit, which `git am` applies) and **Copy N SHA-1s**. The order follows the history, not the order you clicked in. Merge commits are cherry-picked and reversed one at a time.
+
 When a merge, rebase, cherry-pick or revert stops on conflicts, a banner lists the conflicted files with **Keep current / Keep incoming** (named for upstream and your commit during a rebase), and **Continue**, **Skip** and **Abort** (abort and skip ask first).
 
 ### Interactive rebase

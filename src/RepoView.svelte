@@ -33,7 +33,7 @@
     stashes: [['n', 'stash changes'], ['g', 'pop'], ['d', 'drop']],
   };
   const GLOBAL_HINTS = [['1-3', 'panels'], ['b', 'branches'], ['h', 'history'], ['r', 'refresh'], ['?', 'help']];
-  const HISTORY_HINTS = [['j / k', 'move'], ['.', 'actions'], ['Enter', 'files'], ['b', 'branches'], ['w', 'working copy'], ['r', 'refresh'], ['?', 'help']];
+  const HISTORY_HINTS = [['j / k', 'move'], ['shift ↑↓', 'select'], ['.', 'actions'], ['Enter', 'files'], ['b', 'branches'], ['w', 'working copy'], ['r', 'refresh'], ['?', 'help']];
   const ACTIVE_OPERATIONS = ['merge', 'rebase', 'cherry-pick', 'revert'];
   const HUNK_ACTIONS = {
     unstaged: [
