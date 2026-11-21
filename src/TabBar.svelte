@@ -1,13 +1,14 @@
 <script>
   import { tick } from 'svelte';
   import Icon from './Icon.svelte';
+  import { repoLabel } from './lib/tabs.js';
 
   let { tabs, active, rootName, onactivate, onclose, onnew, onnewwindow } = $props();
 
   let strip = $state();
   let focused = $state(-1);
 
-  const label = (repo) => (repo === '.' ? rootName : repo);
+  const label = (repo) => repoLabel(repo, rootName);
   const activeIndex = $derived(tabs.findIndex((t) => t.repo === active));
   // Roving tabindex: the active tab (or the first one) is the single tab stop
   const stop = $derived(focused >= 0 && focused < tabs.length ? focused : Math.max(activeIndex, 0));

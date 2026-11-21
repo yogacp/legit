@@ -132,7 +132,7 @@ export function createApp({
     if (Object.hasOwn(globalRoutes, key)) return globalRoutes[key];
     if (REPO_ROUTE_KEYS.has(key)) {
       const repo = await requireWorkspace().resolveRepo(one(query, 'repo'));
-      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols }));
+      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols, workspace: requireWorkspace() }));
       return repoRoutes.get(repo)[key];
     }
     const known = [...Object.keys(globalRoutes), ...REPO_ROUTE_KEYS].some((k) => k.split(' ')[1] === pathname);
