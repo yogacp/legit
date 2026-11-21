@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closeTab, openTab, parseRecent, parseTabs, pickerSections, pushRecent, RECENT_LIMIT, repoLabel, tabAt, updateTab } from '../src/lib/tabs.js';
+import { closeTab, openTab, parseRecent, parseTabs, neighbourTab, pickerSections, pushRecent, RECENT_LIMIT, repoLabel, tabAt, updateTab } from '../src/lib/tabs.js';
 
 const tab = (repo, extra = {}) => ({ repo, mode: 'working', draft: '', ...extra });
 const names = (state) => state.tabs.map((t) => t.repo);
@@ -97,5 +97,23 @@ describe('repoLabel', () => {
   it('keeps the Worktrees view of a stored tab', () => {
     const state = parseTabs(JSON.stringify({ tabs: [{ repo: 'a', mode: 'worktrees' }, { repo: 'b', mode: 'other' }], active: 'a' }));
     expect(state.tabs.map((t) => t.mode)).toEqual(['worktrees', 'working']);
+  });
+});
+
+describe('neighbourTab', () => {
+  const state = (active) => ({ tabs: [{ repo: 'a' }, { repo: 'b' }, { repo: 'c' }], active });
+
+  it('moves to the next or previous tab and wraps around', () => {
+    expect(neighbourTab(state('a'), 1)).toBe('b');
+    expect(neighbourTab(state('c'), 1)).toBe('a');
+    expect(neighbourTab(state('a'), -1)).toBe('c');
+    expect(neighbourTab(state('b'), -1)).toBe('a');
+  });
+
+  it('starts from the ends when no tab is active and does nothing without tabs', () => {
+    expect(neighbourTab(state(null), 1)).toBe('a');
+    expect(neighbourTab(state(null), -1)).toBe('c');
+    expect(neighbourTab({ tabs: [], active: null }, 1)).toBe(null);
+    expect(neighbourTab({ tabs: [{ repo: 'only' }], active: 'only' }, 1)).toBe('only');
   });
 });

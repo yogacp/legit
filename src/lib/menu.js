@@ -42,10 +42,20 @@ export const MENU_ACTIONS = [
   'abort',
   'resolve-ours',
   'resolve-theirs',
+  'show-repositories',
+  'prev-tab',
+  'next-tab',
+  'move-tab',
+  'help',
 ];
 
 // Handled by the app shell; the others are for the repository in the active tab
 export const APP_ACTIONS = new Set([
+  'show-repositories',
+  'prev-tab',
+  'next-tab',
+  'move-tab',
+  'help',
   'new',
   'open',
   'close-tab',

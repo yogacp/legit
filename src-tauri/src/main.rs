@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
 use tauri::path::BaseDirectory;
 use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{
@@ -64,6 +64,11 @@ const MENU_ACTIONS: &[&str] = &[
     "abort",
     "resolve-ours",
     "resolve-theirs",
+    "show-repositories",
+    "prev-tab",
+    "next-tab",
+    "move-tab",
+    "help",
 ];
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 static WINDOW_COUNT: AtomicUsize = AtomicUsize::new(0);
@@ -412,11 +417,24 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     window.append_items(&[
         &PredefinedMenuItem::minimize(app, None)?,
         &PredefinedMenuItem::maximize(app, None)?,
+        &separator()?,
+        &item(app, "show-repositories", "Show Repository Browser", Some("CmdOrCtrl+0"))?,
+        &separator()?,
+        &item(app, "prev-tab", "Show Previous Tab", Some("Ctrl+Shift+Tab"))?,
+        &item(app, "next-tab", "Show Next Tab", Some("Ctrl+Tab"))?,
+        &item(app, "move-tab", "Move Tab to New Window", None)?,
     ])?;
     if cfg!(target_os = "macos") {
         window.append_items(&[&separator()?, &PredefinedMenuItem::bring_all_to_front(app, None)?])?;
     }
     menu.append(&window)?;
+    menu.append(&Submenu::with_id_and_items(
+        app,
+        HELP_SUBMENU_ID,
+        "Help",
+        true,
+        &[&item(app, "help", "Keyboard Shortcuts", Some("CmdOrCtrl+Shift+/"))?],
+    )?)?;
     Ok(menu)
 }
 
@@ -607,7 +625,7 @@ mod tests {
             .split("Some(\"")
             .skip(1)
             .filter_map(|rest| rest.split('"').next())
-            .filter(|text| text.starts_with("CmdOrCtrl"))
+            .filter(|text| text.starts_with("CmdOrCtrl") || text.starts_with("Ctrl"))
             .collect();
         assert!(shortcuts.len() >= 20, "found {}", shortcuts.len());
         let mut seen = std::collections::HashSet::new();
