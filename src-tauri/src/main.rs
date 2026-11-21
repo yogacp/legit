@@ -52,6 +52,18 @@ const MENU_ACTIONS: &[&str] = &[
     "add-remote",
     "view-remote",
     "pull-request",
+    "show-folder",
+    "open-terminal",
+    "create-patch",
+    "stage",
+    "unstage",
+    "untrack",
+    "ignore",
+    "reset",
+    "continue",
+    "abort",
+    "resolve-ours",
+    "resolve-theirs",
 ];
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 static WINDOW_COUNT: AtomicUsize = AtomicUsize::new(0);
@@ -372,7 +384,6 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &item(app, "theme-dark", "Dark", None)?,
         ],
     )?;
-    menu.append(&repository_menu(app)?)?;
     menu.append(&Submenu::with_items(
         app,
         "View",
@@ -393,6 +404,9 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &PredefinedMenuItem::fullscreen(app, None)?,
         ],
     )?)?;
+
+    menu.append(&repository_menu(app)?)?;
+    menu.append(&actions_menu(app)?)?;
 
     let window = Submenu::with_id(app, WINDOW_SUBMENU_ID, "Window", true)?;
     window.append_items(&[
@@ -436,6 +450,48 @@ fn repository_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
             &separator()?,
             &item(app, "view-remote", "View Remote", Some("CmdOrCtrl+Shift+W"))?,
             &item(app, "pull-request", "Create Pull Request…", Some("CmdOrCtrl+Alt+P"))?,
+        ],
+    )
+}
+
+fn actions_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+    let separator = || PredefinedMenuItem::separator(app);
+    let folder = if cfg!(target_os = "macos") {
+        "Show in Finder"
+    } else if cfg!(target_os = "windows") {
+        "Show in Explorer"
+    } else {
+        "Show in File Manager"
+    };
+    let resolve = Submenu::with_items(
+        app,
+        "Resolve Conflicts",
+        true,
+        &[
+            &item(app, "resolve-ours", "Keep Current Version", None)?,
+            &item(app, "resolve-theirs", "Keep Incoming Version", None)?,
+        ],
+    )?;
+    Submenu::with_items(
+        app,
+        "Actions",
+        true,
+        &[
+            &item(app, "show-folder", folder, None)?,
+            &item(app, "open-terminal", "Open in Terminal", Some("CmdOrCtrl+Alt+T"))?,
+            &separator()?,
+            &item(app, "create-patch", "Create Patch…", None)?,
+            &separator()?,
+            &item(app, "stage", "Add to Index", Some("CmdOrCtrl+Shift+="))?,
+            &item(app, "unstage", "Unstage from Index", Some("CmdOrCtrl+Shift+-"))?,
+            &item(app, "untrack", "Stop Tracking…", None)?,
+            &item(app, "ignore", "Ignore…", None)?,
+            &separator()?,
+            &item(app, "reset", "Reset to Commit…", Some("CmdOrCtrl+Alt+R"))?,
+            &separator()?,
+            &item(app, "continue", "Continue", None)?,
+            &item(app, "abort", "Abort", None)?,
+            &resolve,
         ],
     )
 }

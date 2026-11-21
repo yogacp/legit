@@ -139,6 +139,8 @@ export function repoApi(repo) {
     removeRemote: (name) => post('/api/remote-config/remove', { name, confirm: true }, r),
     openInfo: () => get('/api/open/info', r),
     openTarget: (target, extra = {}) => post('/api/open', { target, ...extra }, r),
+    untrack: (paths) => post('/api/untrack', { paths, confirm: true }, r),
+    ignore: (path) => post('/api/ignore', { path }, r),
     renameBranch: (name, newName) => post('/api/branch/rename', { name, newName }, r),
     deleteBranch: (name, { force = false, confirmName } = {}) =>
       post('/api/branch/delete', { name, confirm: true, ...(force ? { force: true } : {}), ...(confirmName === undefined ? {} : { confirmName }) }, r),

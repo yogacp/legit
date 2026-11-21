@@ -6,6 +6,7 @@ import { historyRoutes } from './history.js';
 import { detectEditStop, detectOperations } from './operation.js';
 import { openRoutes } from './open.js';
 import { repoSettingsRoutes } from './repo-settings.js';
+import { trackingRoutes } from './tracking.js';
 import { rebaseRoutes } from './rebase.js';
 import { parseBranches, parseLog, parseStash, parseStatus } from './parse.js';
 import { cap, withHunks, workingDiffArgs } from './patch.js';
@@ -271,6 +272,7 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     ...branchRoutes(ctx),
     ...openRoutes(ctx),
     ...repoSettingsRoutes(ctx),
+    ...trackingRoutes(ctx),
     ...worktreeRoutes(ctx),
     ...aiRoutes(ctx),
   };

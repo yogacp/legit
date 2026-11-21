@@ -455,6 +455,67 @@
     }
   }
 
+  // Files for the Actions menu: the picked ones, else the selected one; only in the Working copy view
+  function chosenFiles(options = {}) {
+    if (mode !== 'working') return say('error', 'Open Working copy and select a file first');
+    const items = pickedKeys.length > 0 ? fileItems.filter((item) => pickedKeys.includes(item.key)) : selectedFile ? [selectedFile] : [];
+    const files = [...new Map(items.map((item) => [item.file.path, item.file])).values()].filter((file) => (options.tracked ? !file.untracked : options.untracked ? file.untracked : true));
+    if (files.length === 0) return say('error', options.tracked ? 'Select a tracked file first' : options.untracked ? 'Select an untracked file first (a tracked one: stop tracking it first)' : 'Select a file first');
+    return files;
+  }
+
+  function stopTracking() {
+    const files = chosenFiles({ tracked: true });
+    if (!files) return;
+    const paths = files.map((f) => f.path);
+    dialog = {
+      type: 'confirm',
+      title: 'Stop tracking?',
+      text: `${paths.length === 1 ? paths[0] : `${paths.length} files`} stays on disk, but git stops following ${paths.length === 1 ? 'it' : 'them'}: the removal is staged, and the file shows as untracked after you commit it.`,
+      confirmLabel: 'Stop tracking',
+      onconfirm: () => act(() => api.untrack(paths), `Stopped tracking ${plural(paths.length, 'file')}`),
+    };
+  }
+
+  function ignoreFiles() {
+    const files = chosenFiles({ untracked: true });
+    if (!files) return;
+    const paths = files.map((f) => f.path);
+    dialog = {
+      type: 'confirm',
+      title: 'Add to .gitignore?',
+      text: `${paths.length === 1 ? paths[0] : `${paths.length} files`} will be listed in .gitignore, so git stops showing ${paths.length === 1 ? 'it' : 'them'}.`,
+      confirmLabel: 'Ignore',
+      primary: true,
+      onconfirm: () =>
+        act(async () => {
+          for (const path of paths) await api.ignore(path);
+        }, `Ignored ${plural(paths.length, 'file')}`),
+    };
+  }
+
+  function resolveSelected(side) {
+    const file = selectedFile?.file;
+    if (mode !== 'working' || !file?.conflict) return say('error', 'Select a file with a conflict first');
+    act(() => api.resolve(file.path, side), `Kept the ${side === 'ours' ? 'current' : 'incoming'} version of ${file.path}`);
+  }
+
+  async function createPatchFromMenu() {
+    if (mode === 'history') return historyView?.createPatch() || say('error', 'Select a commit first');
+    const commit = commits[cursor.commits];
+    if (!commit) return say('error', 'There is no commit yet');
+    try {
+      say('ok', `Downloaded ${await api.downloadPatch(commit.hash)}`);
+    } catch (error) {
+      say('error', errorText(error));
+    }
+  }
+
+  async function resetFromMenu() {
+    await switchMode('history');
+    if (!historyView?.openReset()) say('error', 'Select a commit in History first');
+  }
+
   // What the desktop menu asks of the repository in this tab
   export function menuAction(action) {
     const sync = (body) => syncBar?.startSync(body);
@@ -484,6 +545,24 @@
       },
       'view-remote': () => openTarget('remote'),
       'pull-request': () => openTarget('pull-request'),
+      'show-folder': () => openTarget('folder'),
+      'open-terminal': () => openTarget('terminal'),
+      'create-patch': () => createPatchFromMenu(),
+      stage: () => {
+        const files = chosenFiles();
+        if (files) act(() => api.stage(files.map((f) => f.path)));
+      },
+      unstage: () => {
+        const files = chosenFiles();
+        if (files) act(() => api.unstage(files.map((f) => f.path)));
+      },
+      untrack: () => stopTracking(),
+      ignore: () => ignoreFiles(),
+      reset: () => resetFromMenu(),
+      continue: () => (operation ? onOperation('continue') : say('error', 'No merge, rebase, cherry-pick or revert is in progress')),
+      abort: () => (operation ? onOperation('abort') : say('error', 'No merge, rebase, cherry-pick or revert is in progress')),
+      'resolve-ours': () => resolveSelected('ours'),
+      'resolve-theirs': () => resolveSelected('theirs'),
     };
     actions[action]?.();
   }

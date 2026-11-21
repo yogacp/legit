@@ -41,7 +41,7 @@ describe('who handles each action', () => {
     expect([...APP_ACTIONS, ...REPO_ACTIONS].sort()).toEqual([...MENU_ACTIONS].sort());
     for (const action of APP_ACTIONS) expect(REPO_ACTIONS.has(action)).toBe(false);
     expect([...REPO_ACTIONS].sort()).toEqual(
-      ['add-remote', 'archive', 'branch', 'checkout', 'commit', 'fetch', 'merge', 'pull', 'pull-request', 'push', 'rebase', 'refresh', 'repo-settings', 'stash', 'tag', 'view-history', 'view-remote', 'view-working', 'view-worktrees'].sort(),
+      ['add-remote', 'archive', 'branch', 'checkout', 'commit', 'fetch', 'merge', 'pull', 'pull-request', 'push', 'rebase', 'refresh', 'repo-settings', 'stash', 'tag', 'view-history', 'view-remote', 'view-working', 'view-worktrees', 'show-folder', 'open-terminal', 'create-patch', 'stage', 'unstage', 'untrack', 'ignore', 'reset', 'continue', 'abort', 'resolve-ours', 'resolve-theirs'].sort(),
     );
   });
 

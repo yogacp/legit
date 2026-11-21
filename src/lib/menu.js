@@ -30,6 +30,18 @@ export const MENU_ACTIONS = [
   'add-remote',
   'view-remote',
   'pull-request',
+  'show-folder',
+  'open-terminal',
+  'create-patch',
+  'stage',
+  'unstage',
+  'untrack',
+  'ignore',
+  'reset',
+  'continue',
+  'abort',
+  'resolve-ours',
+  'resolve-theirs',
 ];
 
 // Handled by the app shell; the others are for the repository in the active tab
