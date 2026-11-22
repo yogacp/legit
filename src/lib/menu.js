@@ -34,6 +34,7 @@ export const MENU_ACTIONS = [
   'add-submodule',
   'add-subtree',
   'git-lfs',
+  'git-flow',
   'view-remote',
   'pull-request',
   'show-folder',

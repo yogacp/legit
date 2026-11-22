@@ -567,6 +567,7 @@
       'add-submodule': () => openRepoSettings('submodules'),
       'add-subtree': () => openRepoSettings('subtrees'),
       'git-lfs': () => openRepoSettings('lfs'),
+      'git-flow': () => openRepoSettings('gitflow'),
       refresh: () => refreshAll(),
       commit: async () => {
         if (mode !== 'working') await switchMode('working');
