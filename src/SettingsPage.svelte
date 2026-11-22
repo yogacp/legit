@@ -2,9 +2,10 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { api, errorText } from './lib/api.js';
+  import SshKeysSection from './SshKeysSection.svelte';
   import { setTheme, theme } from './lib/theme.svelte.js';
 
-  let { meta, onclose, onchangeworkspace, onshortcuts } = $props();
+  let { meta, section = null, onclose, onchangeworkspace, onshortcuts } = $props();
 
   const THEMES = [
     ['system', 'System'],
@@ -72,6 +73,13 @@
     event.preventDefault();
     onclose();
   }
+
+  let sshHeading = $state();
+
+  // Opened from the SSH Keys menu item or the Doctor: go straight to that part
+  $effect(() => {
+    if (section === 'ssh') sshHeading?.focus();
+  });
 
   onMount(() => {
     heading?.focus();
@@ -186,6 +194,11 @@
     </div>
   </section>
 
+  <section aria-labelledby="settings-ssh">
+    <h2 id="settings-ssh" tabindex="-1" bind:this={sshHeading}>SSH keys</h2>
+    <SshKeysSection />
+  </section>
+
   <section aria-labelledby="settings-keys">
     <h2 id="settings-keys">Keyboard</h2>
     <div class="row">
@@ -235,6 +248,9 @@
     font-weight: 400;
     letter-spacing: -0.325px;
     line-height: 1.25;
+    outline: none;
+  }
+  h2:focus {
     outline: none;
   }
   section {
