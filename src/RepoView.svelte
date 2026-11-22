@@ -566,6 +566,7 @@
       'add-remote': () => openRepoSettings('remotes'),
       'add-submodule': () => openRepoSettings('submodules'),
       'add-subtree': () => openRepoSettings('subtrees'),
+      'git-lfs': () => openRepoSettings('lfs'),
       refresh: () => refreshAll(),
       commit: async () => {
         if (mode !== 'working') await switchMode('working');
