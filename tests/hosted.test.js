@@ -39,7 +39,7 @@ describe('what the app hands over', () => {
   it('keeps an account in memory and never shows its token', () => {
     const hosted = createHosted({ enabled: true });
     expect(hosted.accept(message('gitlab', 'https://git.example.com'))).toBe(true);
-    expect(hosted.list()).toEqual([{ id: 'gitlab:git.example.com', kind: 'gitlab', host: 'git.example.com' }]);
+    expect(hosted.list()).toEqual([{ id: 'gitlab:git.example.com', kind: 'gitlab', host: 'git.example.com', cloneHost: 'git.example.com' }]);
     expect(JSON.stringify(hosted.list())).not.toContain('SECRET');
     expect(hosted.accept(JSON.stringify({ op: 'forget', id: 'gitlab:git.example.com' }))).toBe(true);
     expect(hosted.list()).toEqual([]);
