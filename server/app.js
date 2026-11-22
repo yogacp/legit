@@ -6,6 +6,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { createAgentLogs, defaultAgentLogDir } from './agent-logs.js';
 import { DEFAULT_HOOK } from './ai.js';
 import { createRoutes } from './api.js';
+import { createHosted, hostedRoutes } from './hosted.js';
 import { createSettings } from './settings.js';
 import { systemOpener } from './open.js';
 import { createCloner, DEFAULT_PROTOCOLS } from './clone.js';
@@ -84,6 +85,9 @@ export function createApp({
   // Starting a browser, file manager or terminal only makes sense when the server runs on the computer in front of the user
   canOpen = false,
   opener = canOpen ? systemOpener : null,
+  // The desktop app hands connected hosted accounts over on stdin; elsewhere there are none
+  hostedEnabled = false,
+  fetchImpl,
 }) {
   let workspace = workspaceRoot ? createWorkspace(workspaceRoot) : null;
   // Asked once per server start; git does not change while Legit runs
@@ -100,6 +104,7 @@ export function createApp({
   const runner = createJobRunner({ timeoutMs: cloneTimeoutMs, log });
   const cloner = createCloner({ getWorkspace: requireWorkspace, protocols: cloneProtocols, runner });
   const repoRoutes = new Map();
+  const hosted = createHosted({ enabled: hostedEnabled, fetchImpl });
   const settings = createSettings({ store: dataDir ? join(dataDir, '.legit') : null });
   const agentLogs = createAgentLogs({ dir: agentLogDir, store: dataDir ? join(dataDir, '.legit') : null, log });
 
@@ -132,6 +137,7 @@ export function createApp({
       log({ level: 'info', event: 'workspace_changed' });
       return { root: rootManager.display(real), rootPath: real };
     },
+    ...hostedRoutes({ hosted }),
     'GET /api/settings': async () => settings.get(),
     'POST /api/settings': async ({ body }) => settings.update(body),
     'GET /api/ai/agent-logs': async () => agentLogs.status(),
@@ -264,5 +270,6 @@ export function createApp({
 
   server.on('close', () => runner.shutdown());
   server.stopClones = () => runner.shutdown();
+  server.hosted = hosted;
   return server;
 }

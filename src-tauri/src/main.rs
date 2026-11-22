@@ -13,10 +13,13 @@ use tauri::{
     AppHandle, DragDropEvent, Manager, RunEvent, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, Window, WindowEvent, Wry,
 };
+mod hosted;
 mod menu;
 
-use tauri_plugin_shell::process::{CommandChild, CommandEvent};
+use tauri_plugin_shell::process::CommandEvent;
 use tauri_plugin_shell::ShellExt;
+
+use hosted::Server;
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 static WINDOW_COUNT: AtomicUsize = AtomicUsize::new(0);
@@ -32,11 +35,6 @@ pub fn require_app_page(window: &WebviewWindow, port: u16) -> Result<(), String>
     } else {
         Err("This page may not call the app".to_owned())
     }
-}
-
-/// The Node server the windows talk to. Holding the child keeps its stdin open; the server exits when that closes.
-struct Server {
-    child: Mutex<Option<CommandChild>>,
 }
 
 /// Only the app's own server may be shown in a window or opened as a new one.
@@ -219,6 +217,13 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         child: Mutex::new(Some(child)),
     });
 
+    // Connected hosted accounts go back to the new server; the keychain may ask, so this is off the main thread
+    let restore_handle = handle.clone();
+    std::thread::spawn(move || {
+        let store = hosted::KeyringStore::new(&restore_handle.config().identifier);
+        hosted::restore(&store, &*restore_handle.state::<Server>());
+    });
+
     let main = guarded(
         WebviewWindowBuilder::new(&handle, "main", WebviewUrl::App("index.html".into())),
         &handle,
@@ -267,7 +272,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .menu(menu::app_menu)
-        .invoke_handler(tauri::generate_handler![menu::menu_state])
+        .invoke_handler(tauri::generate_handler![menu::menu_state, hosted::hosted_connect, hosted::hosted_disconnect])
         .on_window_event(on_window_event)
         .on_menu_event(|app, event| menu::on_menu(app, event.id().as_ref()))
         .setup(|app| start(app))

@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick } from 'svelte';
   import CloneForm from './CloneForm.svelte';
+  import HostedRepos from './HostedRepos.svelte';
   import Icon from './Icon.svelte';
   import { api, errorText } from './lib/api.js';
   import { cloneUrlFromQuery } from './lib/remote.js';
@@ -31,6 +32,7 @@
   let query = $state('');
   let active = $state(0);
   let view = $state('list');
+  let backTo = 'list';
   let cloneUrl = $state('');
 
   const title = $derived(target === 'window' ? 'Open a repository in a new window' : 'Open a repository in a new tab');
@@ -52,6 +54,7 @@
   onMount(async () => {
     element.showModal();
     if (startOn === 'clone') showClone('');
+    else if (startOn === 'hosted') view = 'hosted';
     input?.focus();
     try {
       repos = (await api.repos()).repos;
@@ -70,13 +73,23 @@
   }
 
   async function showClone(url) {
+    backTo = view === 'hosted' ? 'hosted' : 'list';
     cloneUrl = url ?? '';
     error = '';
     view = 'clone';
   }
 
   async function showList() {
-    view = 'list';
+    view = backTo === 'hosted' && view === 'clone' ? 'hosted' : 'list';
+    backTo = 'list';
+    error = '';
+    await tick();
+    input?.focus();
+  }
+
+  async function switchView(next) {
+    view = next;
+    backTo = 'list';
     error = '';
     await tick();
     input?.focus();
@@ -143,7 +156,11 @@
     {#if error}
       <p class="error" role="alert">{error}</p>
     {/if}
+  {:else if view === 'hosted'}
+    {@render switcher()}
+    <HostedRepos onpick={(url) => showClone(url)} {onunauthorized} />
   {:else}
+    {@render switcher()}
     <div class="search">
       <span class="search-icon" aria-hidden="true"><Icon name="magnifying-glass" size={18} /></span>
       <label class="sr-only" for="picker-search">Find a repository or paste a URL to clone</label>
@@ -205,6 +222,13 @@
   {/if}
 </dialog>
 
+{#snippet switcher()}
+  <div class="switcher" role="group" aria-label="Where the repositories are">
+    <button type="button" class="switch" aria-pressed={view === 'list'} onclick={() => switchView('list')}>Local</button>
+    <button type="button" class="switch" aria-pressed={view === 'hosted'} onclick={() => switchView('hosted')}>Remote</button>
+  </div>
+{/snippet}
+
 {#snippet row(option)}
   {@const index = optionIndex(option)}
   <!-- Keyboard handling lives on the combobox input, as the ARIA combobox pattern prescribes -->
@@ -252,6 +276,30 @@
     background: var(--card);
     color: var(--body);
     overflow: hidden;
+  }
+  .switcher {
+    display: inline-flex;
+    align-self: flex-start;
+    margin: 12px 16px 0;
+    padding: 3px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--r-md);
+    background: var(--canvas-soft);
+  }
+  .switch {
+    min-height: 28px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--body);
+    font: 500 13px var(--sans);
+    cursor: pointer;
+  }
+  .switch[aria-pressed='true'] {
+    background: var(--card);
+    box-shadow: inset 0 0 0 1px var(--control-border);
+    color: var(--ink);
   }
   .picker:not([open]) {
     display: none;
