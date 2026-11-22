@@ -2,6 +2,21 @@
 
 All notable changes to Legit. Versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+
+- **Clone with a connected account**: a clone over https from the host of a connected GitLab or GitHub account signs in with that account's token (through a private local socket, never a command line, environment variable or file), so private repositories clone without saving a login in git. Failed clones say what to check. The clone form shows when the account is used.
+- **SSH keys** in Settings (and **Legit › SSH Keys…**): list the public keys in `~/.ssh`, copy one, open the add-a-key page of gitlab.com, github.com or a connected GitLab host, and create an Ed25519 or RSA 4096 key with an optional passphrase. Existing keys are never replaced.
+
+### Changed
+
+- Hosted account tokens need the `read_repository` scope (GitLab) or contents access (GitHub) to clone; `read_api` alone only lists repositories.
+
+### Known limitations
+
+- Fetch, pull and push do not use the connected account yet. Cloning with an account and passphrases for new SSH keys are off on Windows. Not tested against gitlab.com or github.com with real tokens, nor in the packaged desktop app.
+
 ## [1.2.0] - 2026-11-22
 
 ### Added
