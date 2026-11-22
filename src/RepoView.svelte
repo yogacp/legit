@@ -13,7 +13,7 @@
   import WorktreesView from './WorktreesView.svelte';
   import { errorText, repoApi } from './lib/api.js';
 
-  let { repo, initialMode = 'working', initialDraft = '', onstatus, ontabstate, onunauthorized, onclose, ondoctor, onopentab, onopenwindow, onclosetab } = $props();
+  let { repo, initialMode = 'working', initialDraft = '', onstatus, ontabstate, onunauthorized, onclose, ondoctor, onopentab, onopenwindow, onclosetab, onmenustate } = $props();
 
   const PANELS = [
     ['files', 'Files'],
@@ -47,6 +47,25 @@
     ],
     staged: [{ action: 'unstage', label: 'Unstage hunk' }],
   };
+
+  // The desktop menu enables its items from this; only the app shell sends it on
+  $effect(() => {
+    const file = selectedFile?.file;
+    const working = mode === 'working';
+    const picked = working && pickedKeys.length > 0;
+    onmenustate?.({
+      working,
+      operation: Boolean(operation),
+      worktrees: worktrees.length > 1,
+      canOpen: Boolean(openInfo?.enabled),
+      hasRemote: Boolean(openInfo?.remote),
+      commit: commits.length > 0,
+      file: working && (picked || Boolean(file)),
+      tracked: working && Boolean(file) && !file.untracked && !file.conflict,
+      untracked: working && Boolean(file?.untracked),
+      conflict: working && Boolean(file?.conflict),
+    });
+  });
 
   const api = $derived(repoApi(repo));
   const FILE_MANAGER = /Mac/i.test(navigator.userAgent) ? 'Finder' : /Win/i.test(navigator.userAgent) ? 'Explorer' : 'the file manager';

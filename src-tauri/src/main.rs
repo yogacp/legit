@@ -7,71 +7,32 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
 use tauri::path::BaseDirectory;
 use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{
     AppHandle, DragDropEvent, Manager, RunEvent, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, Window, WindowEvent, Wry,
 };
+mod menu;
+
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
-const SETTINGS_MENU_ID: &str = "settings";
-/// The page listens for this event; the menu has no other way in because the pages get no Tauri commands
-const OPEN_SETTINGS_SCRIPT: &str = "window.dispatchEvent(new Event('legit:open-settings'))";
-/// Menu items that tell the page what to do. Each id is an action name the page accepts (src/lib/menu.js);
-/// the list is checked against that file by tests/menu.test.js. Nothing else is ever sent to a page.
-const MENU_ACTIONS: &[&str] = &[
-    "new",
-    "open",
-    "close-tab",
-    "toggle-tabbar",
-    "theme-system",
-    "theme-light",
-    "theme-dark",
-    "toggle-sidebar",
-    "toggle-branch-labels",
-    "toggle-tag-labels",
-    "view-working",
-    "view-history",
-    "view-worktrees",
-    "repo-settings",
-    "refresh",
-    "commit",
-    "stash",
-    "push",
-    "pull",
-    "fetch",
-    "checkout",
-    "branch",
-    "merge",
-    "tag",
-    "archive",
-    "rebase",
-    "add-remote",
-    "view-remote",
-    "pull-request",
-    "show-folder",
-    "open-terminal",
-    "create-patch",
-    "stage",
-    "unstage",
-    "untrack",
-    "ignore",
-    "reset",
-    "continue",
-    "abort",
-    "resolve-ours",
-    "resolve-theirs",
-    "show-repositories",
-    "prev-tab",
-    "next-tab",
-    "move-tab",
-    "help",
-];
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 static WINDOW_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+/// The port of the app's own server; commands use it to check who is calling.
+pub struct AppPort(pub u16);
+
+/// A command may only be called by a page of the app's own server, whatever the capabilities say.
+pub fn require_app_page(window: &WebviewWindow, port: u16) -> Result<(), String> {
+    let url = window.url().map_err(|e| e.to_string())?;
+    if is_app_url(&url, port) {
+        Ok(())
+    } else {
+        Err("This page may not call the app".to_owned())
+    }
+}
 
 /// The Node server the windows talk to. Holding the child keeps its stdin open; the server exits when that closes.
 struct Server {
@@ -79,7 +40,7 @@ struct Server {
 }
 
 /// Only the app's own server may be shown in a window or opened as a new one.
-fn is_app_url(url: &Url, port: u16) -> bool {
+pub(crate) fn is_app_url(url: &Url, port: u16) -> bool {
     url.scheme() == "http"
         && matches!(url.host_str(), Some("localhost") | Some("127.0.0.1"))
         && url.port() == Some(port)
@@ -111,6 +72,7 @@ fn drop_script(paths: &[PathBuf]) -> String {
 
 /// The page cannot see where a dropped folder is, so the desktop app tells it (the pages get no Tauri commands).
 fn on_window_event(window: &Window, event: &WindowEvent) {
+    menu::on_window_event(window, event);
     let WindowEvent::DragDrop(drag) = event else {
         return;
     };
@@ -225,6 +187,7 @@ fn guarded<'a>(
 fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     let port = free_port()?;
+    app.manage(AppPort(port));
     let token = new_token()?;
     let data_dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&data_dir)?;
@@ -300,247 +263,13 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// The script that delivers a menu action to the page, or nothing for an id that is not an action.
-/// The action is a fixed name from MENU_ACTIONS, never text from the page or the user.
-fn menu_script(action: &str) -> Option<String> {
-    MENU_ACTIONS.contains(&action).then(|| {
-        format!("window.dispatchEvent(new CustomEvent('legit:menu', {{ detail: '{action}' }}))")
-    })
-}
-
-/// A menu item; if the shortcut cannot be used the item is still there, only without it,
-/// so a bad shortcut can never stop the app from starting.
-fn item(
-    app: &AppHandle,
-    id: &str,
-    text: &str,
-    accelerator: Option<&str>,
-) -> tauri::Result<MenuItem<Wry>> {
-    MenuItem::with_id(app, id, text, true, accelerator)
-        .or_else(|_| MenuItem::with_id(app, id, text, true, None::<&str>))
-}
-
-/// The menu bar: File, Edit and Window like any app, plus the actions of Legit. On macOS Settings… sits in the
-/// app menu; on Windows and Linux it is in File.
-fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let separator = || PredefinedMenuItem::separator(app);
-    let settings = item(app, SETTINGS_MENU_ID, "Settings…", Some("CmdOrCtrl+,"))?;
-    let menu = Menu::new(app)?;
-
-    if cfg!(target_os = "macos") {
-        let app_submenu = Submenu::with_items(
-            app,
-            "Legit",
-            true,
-            &[
-                &PredefinedMenuItem::about(app, None, None)?,
-                &separator()?,
-                &settings,
-                &separator()?,
-                &PredefinedMenuItem::services(app, None)?,
-                &separator()?,
-                &PredefinedMenuItem::hide(app, None)?,
-                &PredefinedMenuItem::hide_others(app, None)?,
-                &PredefinedMenuItem::show_all(app, None)?,
-                &separator()?,
-                &PredefinedMenuItem::quit(app, None)?,
-            ],
-        )?;
-        menu.append(&app_submenu)?;
-    }
-
-    let new = item(app, "new", "New…", Some("CmdOrCtrl+N"))?;
-    let open = item(app, "open", "Open…", Some("CmdOrCtrl+O"))?;
-    let close_tab = item(app, "close-tab", "Close Tab", Some("CmdOrCtrl+W"))?;
-    let file = Submenu::new(app, "File", true)?;
-    file.append_items(&[&new, &open, &separator()?, &close_tab])?;
-    if !cfg!(target_os = "macos") {
-        file.append_items(&[
-            &separator()?,
-            &settings,
-            &separator()?,
-            &PredefinedMenuItem::quit(app, None)?,
-        ])?;
-    }
-    menu.append(&file)?;
-
-    menu.append(&Submenu::with_items(
-        app,
-        "Edit",
-        true,
-        &[
-            &PredefinedMenuItem::undo(app, None)?,
-            &PredefinedMenuItem::redo(app, None)?,
-            &separator()?,
-            &PredefinedMenuItem::cut(app, None)?,
-            &PredefinedMenuItem::copy(app, None)?,
-            &PredefinedMenuItem::paste(app, None)?,
-            &PredefinedMenuItem::select_all(app, None)?,
-        ],
-    )?)?;
-
-    let appearance = Submenu::with_items(
-        app,
-        "Appearance",
-        true,
-        &[
-            &item(app, "theme-system", "System", None)?,
-            &item(app, "theme-light", "Light", None)?,
-            &item(app, "theme-dark", "Dark", None)?,
-        ],
-    )?;
-    menu.append(&Submenu::with_items(
-        app,
-        "View",
-        true,
-        &[
-            &item(app, "toggle-tabbar", "Toggle Tab Bar", None)?,
-            &appearance,
-            &separator()?,
-            &item(app, "toggle-sidebar", "Toggle Sidebar", Some("CmdOrCtrl+Shift+K"))?,
-            &separator()?,
-            &item(app, "view-working", "Working Copy", Some("CmdOrCtrl+1"))?,
-            &item(app, "view-history", "History", Some("CmdOrCtrl+2"))?,
-            &item(app, "view-worktrees", "Worktrees", Some("CmdOrCtrl+3"))?,
-            &separator()?,
-            &item(app, "toggle-branch-labels", "Toggle Branch Labels", None)?,
-            &item(app, "toggle-tag-labels", "Toggle Tag Labels", None)?,
-            &separator()?,
-            &PredefinedMenuItem::fullscreen(app, None)?,
-        ],
-    )?)?;
-
-    menu.append(&repository_menu(app)?)?;
-    menu.append(&actions_menu(app)?)?;
-
-    let window = Submenu::with_id(app, WINDOW_SUBMENU_ID, "Window", true)?;
-    window.append_items(&[
-        &PredefinedMenuItem::minimize(app, None)?,
-        &PredefinedMenuItem::maximize(app, None)?,
-        &separator()?,
-        &item(app, "show-repositories", "Show Repository Browser", Some("CmdOrCtrl+0"))?,
-        &separator()?,
-        &item(app, "prev-tab", "Show Previous Tab", Some("Ctrl+Shift+Tab"))?,
-        &item(app, "next-tab", "Show Next Tab", Some("Ctrl+Tab"))?,
-        &item(app, "move-tab", "Move Tab to New Window", None)?,
-    ])?;
-    if cfg!(target_os = "macos") {
-        window.append_items(&[&separator()?, &PredefinedMenuItem::bring_all_to_front(app, None)?])?;
-    }
-    menu.append(&window)?;
-    menu.append(&Submenu::with_id_and_items(
-        app,
-        HELP_SUBMENU_ID,
-        "Help",
-        true,
-        &[&item(app, "help", "Keyboard Shortcuts", Some("CmdOrCtrl+Shift+/"))?],
-    )?)?;
-    Ok(menu)
-}
-
-fn repository_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
-    let separator = || PredefinedMenuItem::separator(app);
-    Submenu::with_items(
-        app,
-        "Repository",
-        true,
-        &[
-            &item(app, "repo-settings", "Repository Settings…", Some("CmdOrCtrl+Shift+,"))?,
-            &separator()?,
-            &item(app, "refresh", "Refresh", Some("CmdOrCtrl+R"))?,
-            &separator()?,
-            &item(app, "commit", "Commit…", Some("CmdOrCtrl+Shift+C"))?,
-            &item(app, "stash", "Stash Changes…", Some("CmdOrCtrl+Shift+S"))?,
-            &separator()?,
-            &item(app, "push", "Push", Some("CmdOrCtrl+Shift+P"))?,
-            &item(app, "pull", "Pull", Some("CmdOrCtrl+Shift+L"))?,
-            &item(app, "fetch", "Fetch", Some("CmdOrCtrl+Shift+F"))?,
-            &separator()?,
-            &item(app, "checkout", "Checkout…", Some("CmdOrCtrl+Alt+U"))?,
-            &separator()?,
-            &item(app, "branch", "Branch…", Some("CmdOrCtrl+Shift+B"))?,
-            &item(app, "merge", "Merge…", Some("CmdOrCtrl+Shift+M"))?,
-            &item(app, "tag", "Tag…", Some("CmdOrCtrl+Shift+T"))?,
-            &item(app, "archive", "Archive…", None)?,
-            &item(app, "rebase", "Interactive Rebase…", None)?,
-            &separator()?,
-            &item(app, "add-remote", "Add Remote…", None)?,
-            &separator()?,
-            &item(app, "view-remote", "View Remote", Some("CmdOrCtrl+Shift+W"))?,
-            &item(app, "pull-request", "Create Pull Request…", Some("CmdOrCtrl+Alt+P"))?,
-        ],
-    )
-}
-
-fn actions_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
-    let separator = || PredefinedMenuItem::separator(app);
-    let folder = if cfg!(target_os = "macos") {
-        "Show in Finder"
-    } else if cfg!(target_os = "windows") {
-        "Show in Explorer"
-    } else {
-        "Show in File Manager"
-    };
-    let resolve = Submenu::with_items(
-        app,
-        "Resolve Conflicts",
-        true,
-        &[
-            &item(app, "resolve-ours", "Keep Current Version", None)?,
-            &item(app, "resolve-theirs", "Keep Incoming Version", None)?,
-        ],
-    )?;
-    Submenu::with_items(
-        app,
-        "Actions",
-        true,
-        &[
-            &item(app, "show-folder", folder, None)?,
-            &item(app, "open-terminal", "Open in Terminal", Some("CmdOrCtrl+Alt+T"))?,
-            &separator()?,
-            &item(app, "create-patch", "Create Patch…", None)?,
-            &separator()?,
-            &item(app, "stage", "Add to Index", Some("CmdOrCtrl+Shift+="))?,
-            &item(app, "unstage", "Unstage from Index", Some("CmdOrCtrl+Shift+-"))?,
-            &item(app, "untrack", "Stop Tracking…", None)?,
-            &item(app, "ignore", "Ignore…", None)?,
-            &separator()?,
-            &item(app, "reset", "Reset to Commit…", Some("CmdOrCtrl+Alt+R"))?,
-            &separator()?,
-            &item(app, "continue", "Continue", None)?,
-            &item(app, "abort", "Abort", None)?,
-            &resolve,
-        ],
-    )
-}
-
-/// Menu actions go to the window you are looking at, or the main window when none has focus.
-fn target_window(app: &AppHandle) -> Option<WebviewWindow> {
-    let windows = app.webview_windows();
-    windows
-        .values()
-        .find(|window| window.is_focused().unwrap_or(false))
-        .or_else(|| windows.get("main"))
-        .cloned()
-}
-
-fn on_menu(app: &AppHandle, id: &str) {
-    let script = if id == SETTINGS_MENU_ID {
-        Some(OPEN_SETTINGS_SCRIPT.to_owned())
-    } else {
-        menu_script(id)
-    };
-    if let (Some(script), Some(window)) = (script, target_window(app)) {
-        let _ = window.eval(&script);
-    }
-}
-
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
-        .menu(app_menu)
+        .menu(menu::app_menu)
+        .invoke_handler(tauri::generate_handler![menu::menu_state])
         .on_window_event(on_window_event)
-        .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
+        .on_menu_event(|app, event| menu::on_menu(app, event.id().as_ref()))
         .setup(|app| start(app))
         .build(tauri::generate_context!())
         .expect("error while starting Legit")
@@ -597,45 +326,6 @@ mod tests {
         assert!(!script.contains('\n'));
         let many: Vec<PathBuf> = (0..50).map(|n| PathBuf::from(format!("/p{n}"))).collect();
         assert_eq!(drop_script(&many).matches("/p").count(), 20);
-    }
-
-    #[test]
-    fn menu_actions_reach_the_page_only_from_the_fixed_list() {
-        assert_eq!(
-            menu_script("close-tab").unwrap(),
-            "window.dispatchEvent(new CustomEvent('legit:menu', { detail: 'close-tab' }))"
-        );
-        for id in ["", "settings", "close-tab'); alert(1); ('", "__tauri_window_menu__", "NEW"] {
-            assert!(menu_script(id).is_none(), "{id}");
-        }
-        let mut sorted = MENU_ACTIONS.to_vec();
-        sorted.sort_unstable();
-        sorted.dedup();
-        assert_eq!(sorted.len(), MENU_ACTIONS.len(), "every action once");
-        assert!(MENU_ACTIONS
-            .iter()
-            .all(|a| a.chars().all(|c| c.is_ascii_lowercase() || c == '-')));
-    }
-
-    #[test]
-    fn every_shortcut_in_the_menu_is_one_the_menu_library_accepts() {
-        use std::str::FromStr;
-        let source = include_str!("main.rs");
-        let shortcuts: Vec<&str> = source
-            .split("Some(\"")
-            .skip(1)
-            .filter_map(|rest| rest.split('"').next())
-            .filter(|text| text.starts_with("CmdOrCtrl") || text.starts_with("Ctrl"))
-            .collect();
-        assert!(shortcuts.len() >= 20, "found {}", shortcuts.len());
-        let mut seen = std::collections::HashSet::new();
-        for shortcut in shortcuts {
-            assert!(
-                muda::accelerator::Accelerator::from_str(shortcut).is_ok(),
-                "{shortcut}"
-            );
-            assert!(seen.insert(shortcut), "{shortcut} is used twice");
-        }
     }
 
     #[test]

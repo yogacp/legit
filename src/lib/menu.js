@@ -1,5 +1,8 @@
 // What the desktop app's menu bar can ask the page to do. Each name is an id of a menu item in
 // src-tauri/src/main.rs (MENU_ACTIONS); tests/menu.test.js keeps both lists the same.
+// The File menu lists up to eight recent repositories; item N asks for the Nth name the page sent
+export const RECENT_ACTIONS = Array.from({ length: 8 }, (_, index) => `open-recent-${index}`);
+
 export const MENU_ACTIONS = [
   'new',
   'open',
@@ -47,10 +50,14 @@ export const MENU_ACTIONS = [
   'next-tab',
   'move-tab',
   'help',
+  ...RECENT_ACTIONS,
+  'clear-recent',
 ];
 
 // Handled by the app shell; the others are for the repository in the active tab
 export const APP_ACTIONS = new Set([
+  ...RECENT_ACTIONS,
+  'clear-recent',
   'show-repositories',
   'prev-tab',
   'next-tab',
