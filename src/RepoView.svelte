@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import BranchSwitcher from './BranchSwitcher.svelte';
+  import BlameDialog from './BlameDialog.svelte';
   import ConflictBanner from './ConflictBanner.svelte';
   import Dialog from './Dialog.svelte';
   import DiffView from './DiffView.svelte';
@@ -64,6 +65,7 @@
       tracked: working && Boolean(file) && !file.untracked && !file.conflict,
       untracked: working && Boolean(file?.untracked),
       conflict: working && Boolean(file?.conflict),
+      blame: working ? Boolean(file) && !file.untracked : commits.length > 0,
     });
   });
 
@@ -94,6 +96,7 @@
   let repoSettingsOpen = $state(false);
   let repoSettingsTab = $state('template');
   let mergeDialog = $state(null);
+  let blameTarget = $state(null);
   // The text the commit message box starts with (this repository's template mode decides which one)
   let template = $state('');
   let worktreeDialog = $state(null);
@@ -519,6 +522,21 @@
     act(() => api.resolve(file.path, side), `Kept the ${side === 'ours' ? 'current' : 'incoming'} version of ${file.path}`);
   }
 
+  function blameFromMenu() {
+    if (mode === 'history') {
+      const target = historyView?.selectedFilePath();
+      return target ? (blameTarget = target) : say('error', 'Select a file in Changed files first');
+    }
+    const files = chosenFiles({ tracked: true });
+    if (files) blameTarget = { path: files[0].path, hash: '' };
+  }
+
+  async function openBlamedCommit(hash) {
+    blameTarget = null;
+    await switchMode('history');
+    historyView?.jumpTo(hash);
+  }
+
   async function createPatchFromMenu() {
     if (mode === 'history') return historyView?.createPatch() || say('error', 'Select a commit first');
     const commit = commits[cursor.commits];
@@ -567,6 +585,7 @@
       'show-folder': () => openTarget('folder'),
       'open-terminal': () => openTarget('terminal'),
       'create-patch': () => createPatchFromMenu(),
+      blame: () => blameFromMenu(),
       stage: () => {
         const files = chosenFiles();
         if (files) act(() => api.stage(files.map((f) => f.path)));
@@ -786,6 +805,7 @@
         onswitch={(target) => switchBranch(target)}
         onworktree={(commit) => openWorktreeDialog({ hash: commit.hash, label: commit.hash.slice(0, 7) })}
         onpush={(body) => syncBar?.startSync(body)}
+        onblame={(target) => (blameTarget = target)}
         {openInfo}
         onopen={openTarget}
         {onunauthorized}
@@ -951,7 +971,11 @@
           hunkActions={HUNK_ACTIONS[diff.area] ?? []}
           onhunk={onHunk}
           {busy}
-        />
+        >
+          {#snippet actions()}
+            <button class="btn small" type="button" disabled={!diff.path || diff.area === 'untracked' || selectedFile?.file.untracked} onclick={() => (blameTarget = { path: diff.path, hash: '' })}>Blame</button>
+          {/snippet}
+        </DiffView>
         <form class="commit" onsubmit={(e) => (e.preventDefault(), commit())}>
           <label class="field-label" for="commit-message">Commit message</label>
           <textarea
@@ -1037,6 +1061,10 @@
     onremotes={refreshAll}
     {onunauthorized}
   />
+{/if}
+
+{#if blameTarget}
+  <BlameDialog repoApi={api} target={blameTarget} onclose={() => (blameTarget = null)} onopen={openBlamedCommit} />
 {/if}
 
 {#if mergeDialog}

@@ -55,6 +55,7 @@ pub const MENU_ACTIONS: &[&str] = &[
     "show-folder",
     "open-terminal",
     "create-patch",
+    "blame",
     "stage",
     "unstage",
     "untrack",
@@ -101,6 +102,7 @@ pub struct MenuState {
     pub tracked: bool,
     pub untracked: bool,
     pub conflict: bool,
+    pub blame: bool,
     pub recent: Vec<String>,
 }
 
@@ -116,6 +118,7 @@ pub fn enabled_for(id: &str, s: &MenuState) -> bool {
         "view-remote" | "pull-request" => repo && s.can_open && s.has_remote,
         "show-folder" | "open-terminal" => repo && s.can_open,
         "create-patch" | "reset" => repo && s.commit,
+        "blame" => repo && s.blame,
         "stage" | "unstage" => files && s.file,
         "untrack" => files && s.tracked,
         "ignore" => files && s.untracked,
@@ -367,6 +370,7 @@ fn actions_menu(bar: &Bar) -> tauri::Result<Submenu<Wry>> {
             &bar.item("open-terminal", "Open in Terminal", Some("CmdOrCtrl+Alt+T"))?,
             &bar.separator()?,
             &bar.item("create-patch", "Create Patch…", None)?,
+            &bar.item("blame", "Annotate (Git Blame)…", Some("CmdOrCtrl+Alt+B"))?,
             &bar.separator()?,
             &bar.item("stage", "Add to Index", Some("CmdOrCtrl+Shift+="))?,
             &bar.item("unstage", "Unstage from Index", Some("CmdOrCtrl+Shift+-"))?,
@@ -505,6 +509,7 @@ mod tests {
             tracked: true,
             untracked: true,
             conflict: true,
+            blame: true,
             recent: vec!["shop".to_owned()],
         }
     }
@@ -569,7 +574,7 @@ mod tests {
     #[test]
     fn a_state_is_typed_and_nothing_else_gets_through() {
         let ok: MenuState = serde_json::from_str(
-            r#"{"repoOpen":true,"working":false,"tabs":2,"operation":false,"worktrees":false,"canOpen":true,"hasRemote":false,"commit":true,"file":false,"tracked":false,"untracked":false,"conflict":false,"recent":["a","b"]}"#,
+            r#"{"repoOpen":true,"working":false,"tabs":2,"operation":false,"worktrees":false,"canOpen":true,"hasRemote":false,"commit":true,"file":false,"tracked":false,"untracked":false,"conflict":false,"blame":false,"recent":["a","b"]}"#,
         )
         .unwrap();
         assert!(ok.repo_open && ok.tabs == 2 && ok.recent.len() == 2);

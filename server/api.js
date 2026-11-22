@@ -1,5 +1,6 @@
 import { actionRoutes } from './actions.js';
 import { aiRoutes } from './ai.js';
+import { blameRoutes } from './blame.js';
 import { branchRoutes } from './branches.js';
 import { git } from './git.js';
 import { historyRoutes } from './history.js';
@@ -270,6 +271,7 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     ...syncRoutes(ctx),
     ...rebaseRoutes(ctx),
     ...branchRoutes(ctx),
+    ...blameRoutes(ctx),
     ...openRoutes(ctx),
     ...repoSettingsRoutes(ctx),
     ...trackingRoutes(ctx),

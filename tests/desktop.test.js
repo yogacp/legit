@@ -16,7 +16,7 @@ describe('menu state', () => {
   it('sends only booleans, a bounded tab count and short names', () => {
     expect(cleanMenuState({})).toEqual({
       repoOpen: false, working: false, tabs: 0, operation: false, worktrees: false, canOpen: false, hasRemote: false,
-      commit: false, file: false, tracked: false, untracked: false, conflict: false, recent: [],
+      commit: false, file: false, tracked: false, untracked: false, conflict: false, blame: false, recent: [],
     });
     const state = cleanMenuState({ repoOpen: 'yes', working: true, tabs: 9999, extra: 1, recent: ['a', '', 5, 'b'.repeat(200), ...'cdefghijkl'] });
     expect(state.repoOpen).toBe(false);
