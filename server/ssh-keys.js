@@ -1,14 +1,13 @@
-import { spawn } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { hostname, userInfo } from 'node:os';
 import { join } from 'node:path';
+import { FINGERPRINT_LINE, runSsh } from './ssh-run.js';
 import { HttpError } from './validate.js';
 
 const TYPES = { ed25519: ['-t', 'ed25519'], rsa: ['-t', 'rsa', '-b', '4096'] };
 const NAME = /^id_[a-z0-9_]{1,60}$/;
 const PUBLIC_FILE = /^[A-Za-z0-9._-]{1,100}\.pub$/;
 const PUBLIC_LINE = /^[a-z0-9@.-]+ [A-Za-z0-9+/=]+(?: [^\x00-\x1f\x7f]{0,200})?$/;
-const FINGERPRINT = /^(\d+) (SHA256:\S+) .* \(([A-Za-z0-9-]+)\)$/;
 const MAX_KEYS = 50;
 const MAX_PUBLIC_BYTES = 16 * 1024;
 const KEYGEN_TIMEOUT_MS = 60_000;
@@ -35,26 +34,22 @@ export function passphrasePolicy(passphrase, path) {
   };
 }
 
-function keygen(args, { env = {}, timeout = 15_000 } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn('ssh-keygen', args, { env: { PATH: process.env.PATH, LC_ALL: 'C', ...env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk) => (stdout += chunk.slice(0, 4096)));
-    child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk.slice(0, 4096)));
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
-    child.on('error', (error) => {
-      clearTimeout(timer);
-      reject(error.code === 'ENOENT' ? new HttpError(501, 'ssh-keygen was not found. Install an OpenSSH client.') : error);
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr });
-    });
-  });
+// ssh-add asks once for the passphrase of the key it was given; no other question is answered
+export function agentPolicy(passphrase, path) {
+  let answered = false;
+  return (prompt) => {
+    const match = /^Enter passphrase for (?:"(.*)"|(.*)): ?$/.exec(prompt);
+    if (!match) return { refuse: 'prompt' };
+    if ((match[1] ?? match[2]) !== path) return { refuse: 'path' };
+    if (answered) return { refuse: 'limit' };
+    answered = true;
+    return { value: passphrase };
+  };
 }
 
-export function sshKeysRoutes({ home, canOpen = false, opener = null, hosted = null, askpass = null, log = () => {} }) {
+const keygen = (args, options) => runSsh('ssh-keygen', args, options);
+
+export function sshKeysRoutes({ home, canOpen = false, opener = null, hosted = null, askpass = null, log = () => {}, platform = process.platform }) {
   const dir = join(home, '.ssh');
   let busy = false;
 
@@ -69,11 +64,21 @@ export function sshKeysRoutes({ home, canOpen = false, opener = null, hosted = n
     const line = readFileSync(file, 'utf8').split('\n')[0].trim();
     if (!PUBLIC_LINE.test(line)) return null;
     const printed = await keygen(['-l', '-f', file]);
-    const match = printed.code === 0 ? FINGERPRINT.exec(printed.stdout.trim()) : null;
+    const match = printed.code === 0 ? FINGERPRINT_LINE.exec(printed.stdout.trim()) : null;
     if (!match) return null;
     const base = name.slice(0, -4);
     const comment = line.split(' ').slice(2).join(' ');
     return { name: base, type: match[3].toLowerCase(), bits: Number(match[1]), fingerprint: match[2], comment, publicKey: line, hasPrivate: existsSync(join(dir, base)) };
+  }
+
+  // The agent Legit's own environment points to; Legit never starts one. Fingerprints only, from ssh-add -l.
+  async function agentState() {
+    const sock = process.env.SSH_AUTH_SOCK;
+    if (!sock) return { available: false, fingerprints: new Set() };
+    const listed = await runSsh('ssh-add', ['-l'], { env: { HOME: home, SSH_AUTH_SOCK: sock } }).catch(() => ({ code: 2, stdout: '' }));
+    if (listed.code !== 0 && listed.code !== 1) return { available: false, fingerprints: new Set() };
+    const fingerprints = new Set(listed.stdout.split('\n').map((line) => FINGERPRINT_LINE.exec(line.trim())?.[2]).filter(Boolean));
+    return { available: true, fingerprints };
   }
 
   async function list() {
@@ -104,13 +109,15 @@ export function sshKeysRoutes({ home, canOpen = false, opener = null, hosted = n
   return {
     'GET /api/ssh/keys': async () => {
       if (!canOpen) return { available: false, keys: [] };
-      const keys = await list();
+      const [keys, agent] = await Promise.all([list(), agentState()]);
       return {
         available: true,
+        agent: agent.available ? 'available' : 'unavailable',
+        keychainSupported: platform === 'darwin',
         passphraseSupported: Boolean(askpass?.available),
         defaultComment: `${userInfo().username}@${hostname()}`,
         suggested: { ed25519: suggestion('ed25519'), rsa: suggestion('rsa') },
-        keys,
+        keys: keys.map((key) => ({ ...key, inAgent: agent.fingerprints.has(key.fingerprint) })),
       };
     },
 
@@ -151,6 +158,44 @@ export function sshKeysRoutes({ home, canOpen = false, opener = null, hosted = n
         if (created) for (const file of [path, `${path}.pub`]) rmSync(file, { force: true });
         if (!(error instanceof HttpError)) log({ level: 'error', event: 'ssh_key_failed', name, message: String(error?.message ?? error).slice(0, 200) });
         throw error instanceof HttpError ? error : new HttpError(500, 'ssh-keygen could not create the key');
+      } finally {
+        grant?.revoke();
+        busy = false;
+      }
+    },
+
+    'POST /api/ssh/agent': async ({ body }) => {
+      requireLocal();
+      const passphrase = body.passphrase ?? '';
+      if (typeof body.name !== 'string' || body.name === '') throw new HttpError(400, 'Choose one of the listed keys');
+      if (typeof passphrase !== 'string' || passphrase.length > 256 || /[\x00-\x1f\x7f]/.test(passphrase)) throw new HttpError(400, 'The passphrase must be plain text of at most 256 characters');
+      if (body.keychain !== undefined && typeof body.keychain !== 'boolean') throw new HttpError(400, 'keychain must be true or false');
+      const keychain = body.keychain === true;
+      if (keychain && platform !== 'darwin') throw new HttpError(400, 'The keychain option is only available on macOS');
+      if (passphrase !== '' && !askpass?.available) throw new HttpError(400, 'Passphrases are not supported on this system. Run ssh-add in a terminal.');
+      if (busy) throw new HttpError(409, 'A key is already being added');
+      busy = true;
+      let grant = null;
+      try {
+        // Only a key from the listing, never a path from the request
+        const key = (await list()).find((k) => k.name === body.name);
+        if (!key) throw new HttpError(404, 'That key was not found in ~/.ssh');
+        if (!key.hasPrivate) throw new HttpError(409, `There is no private key file for ${key.name} on this computer`);
+        if (!(await agentState()).available) {
+          throw new HttpError(409, 'No ssh-agent is running. Start one (ssh-agent) and open Legit from that session, or run ssh-add in a terminal.');
+        }
+        const path = join(dir, key.name);
+        let env = { HOME: home, SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK };
+        // Always through the broker when there is one: a wrong or missing passphrase then fails instead of waiting on a terminal
+        if (askpass?.available) {
+          grant = await askpass.issue({ purpose: 'ssh-add', answer: agentPolicy(passphrase, path) });
+          env = { ...env, ...grant.env, SSH_ASKPASS: grant.program, SSH_ASKPASS_REQUIRE: 'force' };
+        }
+        const result = await runSsh('ssh-add', [...(keychain ? ['--apple-use-keychain'] : []), path], { env, timeout: 30_000 });
+        const outcome = result.code === 0 ? 'added' : 'refused';
+        log({ level: result.code === 0 ? 'info' : 'warn', event: 'ssh_agent_add', name: key.name, keychain, outcome });
+        if (result.code !== 0) throw new HttpError(400, 'The key could not be added to ssh-agent. Check the passphrase.');
+        return { name: key.name, inAgent: true };
       } finally {
         grant?.revoke();
         busy = false;
