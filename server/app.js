@@ -9,6 +9,7 @@ import { createRoutes } from './api.js';
 import { createHosted, hostedRoutes } from './hosted.js';
 import { createSettings } from './settings.js';
 import { systemOpener } from './open.js';
+import { createAskpass } from './askpass.js';
 import { createCloner, DEFAULT_PROTOCOLS } from './clone.js';
 import { parseGitVersion, repoChecks, systemChecks } from './doctor.js';
 import { git } from './git.js';
@@ -102,9 +103,10 @@ export function createApp({
     return workspace;
   };
   const runner = createJobRunner({ timeoutMs: cloneTimeoutMs, log });
-  const cloner = createCloner({ getWorkspace: requireWorkspace, protocols: cloneProtocols, runner });
-  const repoRoutes = new Map();
   const hosted = createHosted({ enabled: hostedEnabled, fetchImpl });
+  const askpass = createAskpass({ log });
+  const cloner = createCloner({ getWorkspace: requireWorkspace, protocols: cloneProtocols, runner, hosted, askpass });
+  const repoRoutes = new Map();
   const settings = createSettings({ store: dataDir ? join(dataDir, '.legit') : null });
   const agentLogs = createAgentLogs({ dir: agentLogDir, store: dataDir ? join(dataDir, '.legit') : null, log });
 
@@ -268,7 +270,10 @@ export function createApp({
     }
   });
 
-  server.on('close', () => runner.shutdown());
+  server.on('close', () => {
+    runner.shutdown();
+    askpass.close();
+  });
   server.stopClones = () => runner.shutdown();
   server.hosted = hosted;
   return server;

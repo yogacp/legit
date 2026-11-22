@@ -12,8 +12,8 @@
     ['github', 'GitHub'],
   ];
   const TOKEN_HELP = {
-    gitlab: 'A personal access token with the read_api scope (GitLab › Preferences › Access tokens).',
-    github: 'A fine-grained token with read access to metadata (GitHub › Settings › Developer settings), or a classic token with the repo scope.',
+    gitlab: 'A personal access token with the read_api and read_repository scopes (GitLab › Preferences › Access tokens). read_api lists your repositories; read_repository lets Legit clone them.',
+    github: 'A fine-grained token with read access to metadata and contents (GitHub › Settings › Developer settings), or a classic token with the repo scope. Contents access lets Legit clone.',
   };
 
   let loading = $state(true);
@@ -150,7 +150,7 @@
   {:else if accounts.length === 0 || adding}
     <form class="panel" onsubmit={submitConnect}>
       <h3>Connect a hosted account</h3>
-      <p class="lead">Legit lists your repositories from GitLab or GitHub so you can clone one. The token is kept in the system keychain and is used only to list repositories; cloning still uses the credentials saved in git.</p>
+      <p class="lead">Legit lists your repositories from GitLab or GitHub so you can clone one. The token is kept in the system keychain. Legit uses it to list repositories and to sign in when you clone from that host.</p>
       <div class="grid">
         <div>
           <label class="field-label" for="hosted-kind">Service</label>

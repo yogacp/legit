@@ -46,7 +46,7 @@ export function createJobRunner({ timeoutMs = 30 * 60_000, log }) {
 
   function snapshot() {
     if (!job) return { status: 'idle' };
-    const { tail, cancelReason, scope, ...visible } = job;
+    const { tail, cancelReason, scope, onFinish, explain, ...visible } = job;
     return visible;
   }
 
@@ -77,7 +77,8 @@ export function createJobRunner({ timeoutMs = 30 * 60_000, log }) {
     job.onFinish?.(status);
   }
 
-  function start({ kind, args, cwd, env, meta = {}, scope = null, onFinish }) {
+  // explain(summary) may add a hint to the error of a failed job
+  function start({ kind, args, cwd, env, meta = {}, scope = null, onFinish, explain }) {
     if (job?.status === 'running') throw new HttpError(409, `A ${job.kind} is already running`);
     job = {
       id: randomUUID(),
@@ -92,6 +93,7 @@ export function createJobRunner({ timeoutMs = 30 * 60_000, log }) {
       finishedAt: null,
       tail: [],
       onFinish,
+      explain,
     };
     const current = job;
     log({ level: 'info', event: 'job_started', job_id: current.id, kind });
@@ -144,7 +146,8 @@ export function createJobRunner({ timeoutMs = 30 * 60_000, log }) {
         current.stage = 'Done';
         finish('done');
       } else {
-        finish('failed', errorSummary([...current.tail, redact(buffer).trim()].filter(Boolean), code));
+        const summary = errorSummary([...current.tail, redact(buffer).trim()].filter(Boolean), code);
+        finish('failed', current.explain ? current.explain(summary) : summary);
       }
     };
     child.on('error', (error) => {
