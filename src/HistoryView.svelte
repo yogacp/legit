@@ -14,7 +14,7 @@
   import { viewPrefs } from './lib/view-prefs.svelte.js';
   import { parseTrack, trackText } from './lib/track.js';
 
-  let { repoApi, status, branches, onchanged, onnotice, onswitch, onworktree, onpush, openInfo = null, onopen, onunauthorized } = $props();
+  let { repoApi, status, branches, onchanged, onnotice, onswitch, onworktree, onpush, openInfo = null, onopen, onblame, onunauthorized } = $props();
 
   const PAGE = 300;
   const AI_CHUNK = 500;
@@ -147,6 +147,15 @@
 
   export async function refresh() {
     await Promise.all([load(), loadRefs()]);
+  }
+
+  export function jumpTo(hash) {
+    return jump(hash);
+  }
+
+  // The file selected in Changed files, for blame from the desktop menu
+  export function selectedFilePath() {
+    return selectedFile && details ? { path: selectedFile.path, hash: details.hash } : null;
   }
 
   async function jump(hash) {
@@ -933,6 +942,7 @@
           {busy}
         >
           {#snippet actions()}
+            <button class="btn small" type="button" disabled={!selectedFile || selectedFile.status === 'D' || !details} onclick={() => onblame?.({ path: selectedFile.path, hash: details.hash })}>Blame</button>
             <button class="btn small" type="button" disabled={busy || fileDiff.hunks.length === 0} onclick={() => reverse(null)}>Reverse file</button>
           {/snippet}
         </DiffView>

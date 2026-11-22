@@ -1,5 +1,5 @@
 // The desktop app lets its own pages call a few named commands; in a browser there are none.
-export const MENU_STATE_KEYS = ['repoOpen', 'working', 'tabs', 'operation', 'worktrees', 'canOpen', 'hasRemote', 'commit', 'file', 'tracked', 'untracked', 'conflict', 'recent'];
+export const MENU_STATE_KEYS = ['repoOpen', 'working', 'tabs', 'operation', 'worktrees', 'canOpen', 'hasRemote', 'commit', 'file', 'tracked', 'untracked', 'conflict', 'blame', 'recent'];
 const MAX_RECENT = 8;
 const MAX_LABEL = 80;
 
@@ -25,6 +25,7 @@ export function cleanMenuState(input = {}) {
     tracked: flag('tracked'),
     untracked: flag('untracked'),
     conflict: flag('conflict'),
+    blame: flag('blame'),
     recent,
   };
 }
