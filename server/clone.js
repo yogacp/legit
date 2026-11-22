@@ -62,7 +62,14 @@ function isEmptyDir(path) {
 const AUTH_FAILURE = /could not read (Username|Password)|terminal prompts disabled|Authentication failed|HTTP Basic: Access denied|returned error: 40[13]/i;
 
 // What to tell the person when a clone over https is refused for lack of (valid) credentials
-export function cloneHint(error, { host, usedAccount, canConnect }) {
+export function cloneHint(error, { protocol = 'https', host, usedAccount, canConnect }) {
+  if (protocol === 'ssh') {
+    if (/Host key verification failed/i.test(error)) return `${error} Trust ${host} first: Settings › SSH keys › Trust a host.`;
+    if (/Permission denied \(publickey/i.test(error)) {
+      return `${error} Check that your public key is added on ${host}, and that a key with a passphrase is loaded in ssh-agent (Settings › SSH keys).`;
+    }
+    return error;
+  }
   if (!AUTH_FAILURE.test(error)) return error;
   if (usedAccount) {
     return `${error} Legit used your ${host} account. Check that its token can read repositories (GitLab: read_repository; GitHub: read access to Contents, or the repo scope).`;
@@ -95,7 +102,7 @@ export function createCloner({ getWorkspace, protocols = DEFAULT_PROTOCOLS, runn
       grant = await askpass.issue({ purpose: 'clone', answer: gitPolicy({ hosted, authority, accountId: account.id }) });
       env = { ...withoutCredentialHelpers(env), ...grant.env, GIT_ASKPASS: grant.program };
     }
-    const explain = source.protocol === 'https' ? (error) => cloneHint(error, { host: source.host, usedAccount: Boolean(account), canConnect: Boolean(hosted?.available()) }) : undefined;
+    const explain = (error) => cloneHint(error, { protocol: source.protocol, host: source.host, usedAccount: Boolean(account), canConnect: Boolean(hosted?.available()) });
 
     try {
       const started = runner.start({
