@@ -27,6 +27,9 @@ export function accountOrigin(kind, url) {
   return parsed.origin;
 }
 
+// GitHub's API lives on another host than its repositories
+const cloneHostOf = (account) => (account.kind === 'github' ? 'github.com' : account.host.toLowerCase());
+
 export const accountId = (kind, origin) => `${kind}:${new URL(origin).host}`;
 
 // What the desktop app keeps for each connected account lives in the system keychain; this server only holds it
@@ -124,8 +127,19 @@ export function createHosted({ fetchImpl = globalThis.fetch, enabled = false } =
     accept,
     available: () => enabled,
 
-    // Never the token
-    list: () => [...accounts.values()].map(({ id, kind, host }) => ({ id, kind, host })),
+    // Never the token. cloneHost is the host a clone address needs to use this account.
+    list: () => [...accounts.values()].map((account) => ({ id: account.id, kind: account.kind, host: account.host, cloneHost: cloneHostOf(account) })),
+
+    // For the askpass broker only: the account a clone address belongs to, and (inside this process) its token
+    accountForCloneHost(authority) {
+      const wanted = typeof authority === 'string' ? authority.toLowerCase() : '';
+      const account = [...accounts.values()].find((a) => cloneHostOf(a) === wanted);
+      return account ? { id: account.id, kind: account.kind, host: account.host } : null;
+    },
+    credential(id) {
+      const account = typeof id === 'string' ? accounts.get(id) : undefined;
+      return account ? { kind: account.kind, token: account.token } : null;
+    },
 
     async verify(id) {
       const account = find(id);
