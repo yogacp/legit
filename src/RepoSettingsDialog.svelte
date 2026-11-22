@@ -1,6 +1,8 @@
 <script>
   import { onMount, untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
+  import SubmodulesTab from './SubmodulesTab.svelte';
+  import SubtreesTab from './SubtreesTab.svelte';
   import { errorText } from './lib/api.js';
 
   let { repo, repoApi, openInfo, initialTab = 'template', onclose, ontemplate, onremotes, onunauthorized } = $props();
@@ -8,6 +10,8 @@
   const TABS = [
     ['template', 'Commit template'],
     ['remotes', 'Remotes'],
+    ['submodules', 'Submodules'],
+    ['subtrees', 'Subtrees'],
   ];
   const MODES = [
     ['none', 'None'],
@@ -158,6 +162,12 @@
       </div>
     </form>
     </div>
+  {:else if tab === 'submodules'}
+    <SubmodulesTab {repoApi} onchanged={onremotes} />
+    <div class="dialog-actions foot"><button class="btn" type="button" onclick={onclose}>Close</button></div>
+  {:else if tab === 'subtrees'}
+    <SubtreesTab {repoApi} onchanged={onremotes} />
+    <div class="dialog-actions foot"><button class="btn" type="button" onclick={onclose}>Close</button></div>
   {:else}
     <div id="repo-settings-panel-remotes" role="tabpanel" aria-labelledby="repo-settings-tab-remotes">
       {#if remotes.length === 0}
@@ -230,6 +240,7 @@
 <style>
   .tabs {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
     margin-bottom: 16px;
     border-bottom: 1px solid var(--hairline);

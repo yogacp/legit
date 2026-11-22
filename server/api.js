@@ -12,6 +12,8 @@ import { trackingRoutes } from './tracking.js';
 import { rebaseRoutes } from './rebase.js';
 import { parseBranches, parseLog, parseStash, parseStatus } from './parse.js';
 import { cap, withHunks, workingDiffArgs } from './patch.js';
+import { submoduleRoutes } from './submodules.js';
+import { subtreeRoutes } from './subtrees.js';
 import { syncRoutes } from './sync.js';
 import { realOrNull, worktreeRoutes } from './worktree.js';
 import { HttpError, one, requireConfirm, safeBranchName, safeHash, safePath, safeStash } from './validate.js';
@@ -274,6 +276,8 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     ...branchRoutes(ctx),
     ...blameRoutes(ctx),
     ...patchRoutes(ctx),
+    ...submoduleRoutes(ctx),
+    ...subtreeRoutes(ctx),
     ...openRoutes(ctx),
     ...repoSettingsRoutes(ctx),
     ...trackingRoutes(ctx),

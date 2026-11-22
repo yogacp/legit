@@ -564,6 +564,8 @@
       'view-worktrees': () => showWorktrees && switchMode('worktrees'),
       'repo-settings': () => openRepoSettings(),
       'add-remote': () => openRepoSettings('remotes'),
+      'add-submodule': () => openRepoSettings('submodules'),
+      'add-subtree': () => openRepoSettings('subtrees'),
       refresh: () => refreshAll(),
       commit: async () => {
         if (mode !== 'working') await switchMode('working');
