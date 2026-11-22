@@ -1,6 +1,7 @@
 <script>
   import { onMount, untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
+  import LfsTab from './LfsTab.svelte';
   import SubmodulesTab from './SubmodulesTab.svelte';
   import SubtreesTab from './SubtreesTab.svelte';
   import { errorText } from './lib/api.js';
@@ -12,6 +13,7 @@
     ['remotes', 'Remotes'],
     ['submodules', 'Submodules'],
     ['subtrees', 'Subtrees'],
+    ['lfs', 'Git LFS'],
   ];
   const MODES = [
     ['none', 'None'],
@@ -164,6 +166,9 @@
     </div>
   {:else if tab === 'submodules'}
     <SubmodulesTab {repoApi} onchanged={onremotes} />
+    <div class="dialog-actions foot"><button class="btn" type="button" onclick={onclose}>Close</button></div>
+  {:else if tab === 'lfs'}
+    <LfsTab {repoApi} onchanged={onremotes} />
     <div class="dialog-actions foot"><button class="btn" type="button" onclick={onclose}>Close</button></div>
   {:else if tab === 'subtrees'}
     <SubtreesTab {repoApi} onchanged={onremotes} />

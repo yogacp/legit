@@ -2,6 +2,7 @@ import { actionRoutes } from './actions.js';
 import { aiRoutes } from './ai.js';
 import { blameRoutes } from './blame.js';
 import { branchRoutes } from './branches.js';
+import { lfsRoutes } from './lfs.js';
 import { git } from './git.js';
 import { historyRoutes } from './history.js';
 import { detectEditStop, detectOperations } from './operation.js';
@@ -278,6 +279,7 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     ...patchRoutes(ctx),
     ...submoduleRoutes(ctx),
     ...subtreeRoutes(ctx),
+    ...lfsRoutes(ctx),
     ...openRoutes(ctx),
     ...repoSettingsRoutes(ctx),
     ...trackingRoutes(ctx),
