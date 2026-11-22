@@ -142,6 +142,8 @@ export function repoApi(repo) {
     removeRemote: (name) => post('/api/remote-config/remove', { name, confirm: true }, r),
     openInfo: () => get('/api/open/info', r),
     openTarget: (target, extra = {}) => post('/api/open', { target, ...extra }, r),
+    checkPatch: (patch) => post('/api/patch/check', { patch }, r),
+    applyPatch: (patch, mode) => post('/api/patch/apply', { patch, mode, confirm: true }, r),
     blame: (path, hash) => get('/api/blame', { ...r, path, ...(hash ? { hash } : {}) }),
     untrack: (paths) => post('/api/untrack', { paths, confirm: true }, r),
     ignore: (path) => post('/api/ignore', { path }, r),

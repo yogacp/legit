@@ -56,6 +56,7 @@ pub const MENU_ACTIONS: &[&str] = &[
     "open-terminal",
     "create-patch",
     "blame",
+    "apply-patch",
     "stage",
     "unstage",
     "untrack",
@@ -126,7 +127,7 @@ pub fn enabled_for(id: &str, s: &MenuState) -> bool {
         "continue" | "abort" => repo && s.operation,
         "repo-settings" | "refresh" | "commit" | "stash" | "push" | "pull" | "fetch"
         | "checkout" | "branch" | "merge" | "tag" | "archive" | "rebase" | "add-remote"
-        | "view-working" | "view-history" => repo,
+        | "view-working" | "view-history" | "apply-patch" => repo,
         _ => true,
     }
 }
@@ -370,6 +371,7 @@ fn actions_menu(bar: &Bar) -> tauri::Result<Submenu<Wry>> {
             &bar.item("open-terminal", "Open in Terminal", Some("CmdOrCtrl+Alt+T"))?,
             &bar.separator()?,
             &bar.item("create-patch", "Create Patch…", None)?,
+            &bar.item("apply-patch", "Apply Patch…", None)?,
             &bar.item("blame", "Annotate (Git Blame)…", Some("CmdOrCtrl+Alt+B"))?,
             &bar.separator()?,
             &bar.item("stage", "Add to Index", Some("CmdOrCtrl+Shift+="))?,

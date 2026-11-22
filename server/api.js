@@ -6,6 +6,7 @@ import { git } from './git.js';
 import { historyRoutes } from './history.js';
 import { detectEditStop, detectOperations } from './operation.js';
 import { openRoutes } from './open.js';
+import { patchRoutes } from './patch-apply.js';
 import { repoSettingsRoutes } from './repo-settings.js';
 import { trackingRoutes } from './tracking.js';
 import { rebaseRoutes } from './rebase.js';
@@ -272,6 +273,7 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     ...rebaseRoutes(ctx),
     ...branchRoutes(ctx),
     ...blameRoutes(ctx),
+    ...patchRoutes(ctx),
     ...openRoutes(ctx),
     ...repoSettingsRoutes(ctx),
     ...trackingRoutes(ctx),

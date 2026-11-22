@@ -37,6 +37,7 @@ export const MENU_ACTIONS = [
   'open-terminal',
   'create-patch',
   'blame',
+  'apply-patch',
   'stage',
   'unstage',
   'untrack',
