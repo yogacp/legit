@@ -1,6 +1,7 @@
 <script>
   import { onMount, untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
+  import GitFlowTab from './GitFlowTab.svelte';
   import LfsTab from './LfsTab.svelte';
   import SubmodulesTab from './SubmodulesTab.svelte';
   import SubtreesTab from './SubtreesTab.svelte';
@@ -14,6 +15,7 @@
     ['submodules', 'Submodules'],
     ['subtrees', 'Subtrees'],
     ['lfs', 'Git LFS'],
+    ['gitflow', 'Git flow'],
   ];
   const MODES = [
     ['none', 'None'],
@@ -166,6 +168,9 @@
     </div>
   {:else if tab === 'submodules'}
     <SubmodulesTab {repoApi} onchanged={onremotes} />
+    <div class="dialog-actions foot"><button class="btn" type="button" onclick={onclose}>Close</button></div>
+  {:else if tab === 'gitflow'}
+    <GitFlowTab {repoApi} onchanged={onremotes} />
     <div class="dialog-actions foot"><button class="btn" type="button" onclick={onclose}>Close</button></div>
   {:else if tab === 'lfs'}
     <LfsTab {repoApi} onchanged={onremotes} />
