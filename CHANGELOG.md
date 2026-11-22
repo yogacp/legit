@@ -2,6 +2,40 @@
 
 All notable changes to Legit. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.2.0] - 2026-11-22
+
+### Added
+
+- **Settings page** (the gear next to Help; **Legit › Settings…** in the desktop app) with the theme, workspace folder, About (Legit, Node.js and git versions), the default commit template and the AI model settings. The footer shows the Legit version.
+- **Commit only some files**: select files in Files (`⌘`/`Ctrl` click, `Shift` click or `Shift ↑↓`) and commit just those.
+- **Choose the remote to push to** when a repository has several, and **push any branch** from its menu.
+- **History**:
+  - Select several commits (`⌘`/`Ctrl` click, `Shift` click) to cherry-pick, reverse, rebase interactively with them marked, create one patch series, or copy their SHA-1s.
+  - A menu on every branch: merge it into the current branch, rebase onto it, push, track a remote branch, diff against current, rename, delete, copy its name, and create a pull request or merge request on the host.
+  - Branches show `2↑` and `7↓` against their upstream.
+  - An **AI** label on commits made or edited with an assistant, with the model: from commit trailers, from git notes, and (off by default, in Settings) from Claude Code's session logs, exact or estimated. An optional post-commit hook records the model in git notes.
+- **Worktrees**: add, open in a tab or window, lock, remove and clean up worktrees from a Worktrees view that appears once a repository has a second one; switching to a branch another worktree holds offers to open that worktree.
+- **Repository settings** (the gear next to the branch button): a commit template (none, the default, or one for the repository) and the remotes (add, change address, remove).
+- **Open the remote's page, the folder in Finder, Explorer or the file manager, and a terminal** from buttons next to the branch button (desktop app or a server on your own computer; never in Docker).
+- **Stop Tracking** and **Ignore** for files.
+- **Hosted accounts** in the desktop app: connect GitLab or GitHub with an access token kept in the system keychain, list your repositories in the picker's Remote view and clone from there.
+- An **empty state** with a drop area when no workspace is chosen: drop a folder on the desktop app, or press **Scan a directory**.
+- A real **menu bar** in the desktop app (File, Edit, View, Repository, Actions, Window, Help) whose items follow what you are doing and are greyed out when they do not apply, with Open Recent.
+
+### Changed
+
+- Building the desktop app needs Rust 1.88 or newer (the keychain library).
+- The desktop app's pages may now call three named commands (menu state, connect and disconnect an account) and nothing else; see the security model in the README.
+
+### Upgrading
+
+- Nothing to do. Existing settings, tabs and the workspace stay as they are.
+
+### Known limitations
+
+- Same as before: the installers are not notarized or code-signed, there is no auto-update, and the Windows and Linux installers are built on those systems.
+- The menu bar, hosted accounts and opening programs were tested on macOS only. On Linux, hosted accounts need a Secret Service such as GNOME Keyring or KWallet.
+
 ## [1.1.1] - 2026-11-20
 
 ### Fixed
@@ -73,6 +107,7 @@ The first stable release of Legit: a local interface for git in the spirit of la
 - Settings are now `LEGIT_*`; the old `LAZYGIT_UI_*` names are still read.
 - The desktop app keeps its own workspace setting, separate from the `.env` of a source checkout.
 
+[1.2.0]: https://gitlab.example.com/yogacp/legit-app/-/releases/v1.2.0
 [1.1.1]: https://gitlab.example.com/yogacp/legit-app/-/releases/v1.1.1
 [1.1.0]: https://gitlab.example.com/yogacp/legit-app/-/releases/v1.1.0
 [1.0.0]: https://gitlab.example.com/yogacp/legit-app/-/releases/v1.0.0
