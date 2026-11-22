@@ -57,6 +57,7 @@ export const MENU_ACTIONS = [
   'move-tab',
   'help',
   'show-hosted',
+  'ssh-keys',
   ...RECENT_ACTIONS,
   'clear-recent',
 ];
@@ -66,6 +67,7 @@ export const APP_ACTIONS = new Set([
   ...RECENT_ACTIONS,
   'clear-recent',
   'show-hosted',
+  'ssh-keys',
   'show-repositories',
   'prev-tab',
   'next-tab',

@@ -81,6 +81,8 @@
   let picker = $state(null);
   let pickerStart = $state('list');
   let settingsOpen = $state(readSettings());
+  // The part of Settings to scroll to when a menu item or dialog opened it for one thing, such as the SSH keys
+  let settingsSection = $state(null);
   let pickerReturnFocus = null;
   let repoStatus = $state(null);
   let dialog = $state(null);
@@ -172,14 +174,17 @@
     syncUrl();
   }
 
-  function openSettings() {
-    if (!meta || settingsOpen) return;
+  function openSettings(section = null) {
+    if (!meta) return;
+    settingsSection = section;
+    if (settingsOpen) return;
     settingsOpen = true;
     syncUrl();
   }
 
   function closeSettings() {
     settingsOpen = false;
+    settingsSection = null;
     syncUrl();
   }
 
@@ -315,6 +320,7 @@
       else if (action === 'show-repositories') navigate(null);
       else if (action === 'clear-recent') clearRecent();
       else if (action === 'show-hosted') openPicker('tab', 'hosted');
+      else if (action === 'ssh-keys') openSettings('ssh');
       else if (RECENT_ACTIONS.includes(action)) {
         // The name comes from the list this page sent, so a stale click cannot open something else
         const name = menuState.recent[RECENT_ACTIONS.indexOf(action)];
@@ -460,7 +466,7 @@
         <p role="alert">{metaError}</p>
       </main>
     {:else if meta && settingsOpen}
-      <SettingsPage {meta} onclose={closeSettings} onchangeworkspace={() => (dialog = 'workspace')} onshortcuts={() => (dialog = 'help')} />
+      <SettingsPage {meta} section={settingsSection} onclose={closeSettings} onchangeworkspace={() => (dialog = 'workspace')} onshortcuts={() => (dialog = 'help')} />
     {:else if meta && !meta.root}
       <main class="first-run" id="main">
         <h1>Choose your workspace folder</h1>
@@ -531,7 +537,7 @@
     <div class="dialog-actions"><button class="btn" type="button" onclick={() => (dialog = null)}>Close</button></div>
   </Dialog>
 {:else if dialog === 'doctor'}
-  <DoctorDialog {repo} onclose={() => (dialog = null)} onunauthorized={() => (unauthorized = true)} />
+  <DoctorDialog {repo} onsshkeys={() => ((dialog = null), openSettings('ssh'))} onclose={() => (dialog = null)} onunauthorized={() => (unauthorized = true)} />
 {:else if dialog === 'workspace'}
   <Dialog title={firstRun ? 'Choose your workspace folder' : 'Change workspace folder'} onclose={() => (dialog = null)} xl>
     <FolderPicker

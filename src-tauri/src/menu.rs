@@ -76,6 +76,7 @@ pub const MENU_ACTIONS: &[&str] = &[
     "move-tab",
     "help",
     "show-hosted",
+    "ssh-keys",
     "open-recent-0",
     "open-recent-1",
     "open-recent-2",
@@ -192,6 +193,7 @@ pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     };
     let menu = Menu::new(app)?;
     let settings = MenuItem::with_id(app, SETTINGS_MENU_ID, "Settings…", true, Some("CmdOrCtrl+,"))?;
+    let ssh_keys = bar.item("ssh-keys", "SSH Keys…", None)?;
 
     if cfg!(target_os = "macos") {
         menu.append(&Submenu::with_items(
@@ -202,6 +204,7 @@ pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 &PredefinedMenuItem::about(app, None, None)?,
                 &bar.separator()?,
                 &settings,
+                &ssh_keys,
                 &bar.separator()?,
                 &PredefinedMenuItem::services(app, None)?,
                 &bar.separator()?,
@@ -227,6 +230,7 @@ pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         file.append_items(&[
             &bar.separator()?,
             &settings,
+            &ssh_keys,
             &bar.separator()?,
             &PredefinedMenuItem::quit(app, None)?,
         ])?;
@@ -545,7 +549,7 @@ mod tests {
     #[test]
     fn nothing_that_needs_a_repository_is_enabled_without_one() {
         let nothing = MenuState::default();
-        let always = ["new", "open", "toggle-tabbar", "theme-system", "theme-light", "theme-dark", "toggle-sidebar", "toggle-branch-labels", "toggle-tag-labels", "show-repositories", "show-hosted", "help"];
+        let always = ["new", "open", "toggle-tabbar", "theme-system", "theme-light", "theme-dark", "toggle-sidebar", "toggle-branch-labels", "toggle-tag-labels", "show-repositories", "show-hosted", "ssh-keys", "help"];
         for action in MENU_ACTIONS {
             let expected = always.contains(action) || action.starts_with("open-recent-");
             assert_eq!(enabled_for(action, &nothing), expected, "{action}");
