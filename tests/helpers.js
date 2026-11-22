@@ -82,6 +82,7 @@ export async function startServer(repoOrRoot, { root, repoName, unconfigured = f
     call,
     get: (path, options) => call('GET', path, options),
     post: (path, body, options) => call('POST', path, { body, ...options }),
+    hosted: server.hosted,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }
