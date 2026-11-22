@@ -11,7 +11,8 @@
   import Workspace from './Workspace.svelte';
   import { api, errorText, initToken, openRepoWindow } from './lib/api.js';
   import { droppedFolder } from './lib/drop.js';
-  import { APP_ACTIONS, isMenuAction, REPO_ACTIONS, TOGGLES } from './lib/menu.js';
+  import { cleanMenuState, sendMenuState } from './lib/desktop.js';
+  import { APP_ACTIONS, isMenuAction, RECENT_ACTIONS, REPO_ACTIONS, TOGGLES } from './lib/menu.js';
   import { closeTab, openTab, parseRecent, parseTabs, neighbourTab, pushRecent, repoLabel, tabAt, updateTab } from './lib/tabs.js';
   import { cycleTheme, setTheme, theme } from './lib/theme.svelte.js';
   import { togglePref, viewPrefs } from './lib/view-prefs.svelte.js';
@@ -85,6 +86,8 @@
   let dialog = $state(null);
   let repoView = $state();
   let workspace = $state();
+  let repoMenu = $state({});
+  let sentMenu = '';
   let dragOver = $state(false);
   let dropNote = $state('');
 
@@ -93,6 +96,23 @@
   const rootName = $derived(meta?.root ? meta.root.split(/[\\/]/).filter(Boolean).pop() ?? meta.root : '');
   const tabsKey = $derived(meta?.rootPath ? `legit-tabs:${meta.rootPath}` : null);
   const recentKey = $derived(meta?.rootPath ? `legit-recent:${meta.rootPath}` : null);
+
+  // What the desktop menu needs to know: which items apply, and the recent repositories it lists
+  const menuState = $derived(
+    cleanMenuState({
+      repoOpen: Boolean(repo) && !settingsOpen && !metaError,
+      tabs: tabState.tabs.length,
+      recent,
+      ...(repo && !settingsOpen ? repoMenu : {}),
+    }),
+  );
+
+  $effect(() => {
+    const text = JSON.stringify(menuState);
+    if (text === sentMenu) return;
+    sentMenu = text;
+    sendMenuState(menuState);
+  });
 
   function readSettings() {
     return new URL(window.location.href).searchParams.has('settings');
@@ -212,6 +232,7 @@
     if (!repo || !recentKey) return;
     const next = pushRecent(parseRecent(readStored(localStorage, recentKey)), repo);
     writeStored(localStorage, recentKey, JSON.stringify(next));
+    recent = next;
   });
 
   async function refresh() {
@@ -292,6 +313,12 @@
       else if (action === 'open') openPicker('tab');
       else if (action === 'close-tab' && repo && !settingsOpen) closeRepoTab(repo);
       else if (action === 'show-repositories') navigate(null);
+      else if (action === 'clear-recent') clearRecent();
+      else if (RECENT_ACTIONS.includes(action)) {
+        // The name comes from the list this page sent, so a stale click cannot open something else
+        const name = menuState.recent[RECENT_ACTIONS.indexOf(action)];
+        if (name) navigate(name);
+      }
       else if (action === 'prev-tab' || action === 'next-tab') {
         const target = neighbourTab(tabState, action === 'next-tab' ? 1 : -1);
         if (target) navigate(target);
@@ -470,6 +497,7 @@
             onopentab={navigate}
             onopenwindow={(name) => (openRepoWindow(name) ? null : BLOCKED)}
             onclosetab={closeRepoTab}
+            onmenustate={(state) => (repoMenu = state)}
           />
         {/key}
       {:else}

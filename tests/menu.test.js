@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { APP_ACTIONS, isMenuAction, MENU_ACTIONS, REPO_ACTIONS, TOGGLES } from '../src/lib/menu.js';
+import { APP_ACTIONS, isMenuAction, MENU_ACTIONS, RECENT_ACTIONS, REPO_ACTIONS, TOGGLES } from '../src/lib/menu.js';
 import { DEFAULT_VIEW_PREFS, parseViewPrefs } from '../src/lib/view-prefs.js';
 
-const rust = readFileSync(new URL('../src-tauri/src/main.rs', import.meta.url), 'utf8');
+const rust = readFileSync(new URL('../src-tauri/src/menu.rs', import.meta.url), 'utf8');
 
 function rustActions() {
   const list = /const MENU_ACTIONS: &\[&str\] = &\[([^\]]*)\];/.exec(rust)?.[1] ?? '';
@@ -11,7 +11,7 @@ function rustActions() {
 }
 
 function rustMenuIds() {
-  return [...rust.matchAll(/item\(\s*app,\s*"([^"]+)"/g)].map((m) => m[1]);
+  return [...rust.matchAll(/bar\.item\(\s*"([^"]+)"/g)].map((m) => m[1]);
 }
 
 describe('menu actions', () => {
@@ -21,12 +21,14 @@ describe('menu actions', () => {
 
   it('are named plainly and listed once', () => {
     expect(new Set(MENU_ACTIONS).size).toBe(MENU_ACTIONS.length);
-    for (const action of MENU_ACTIONS) expect(action).toMatch(/^[a-z]+(-[a-z]+)*$/);
+    for (const action of MENU_ACTIONS) expect(action).toMatch(/^[a-z]+(-[a-z0-9]+)*$/);
   });
 
   it('are the ids of the menu items the native menu builds', () => {
+    // The recent repositories are items the menu creates while it runs, from the list the page sends
+    const dynamic = new Set([...RECENT_ACTIONS, 'clear-recent']);
     const ids = rustMenuIds().filter((id) => id !== 'settings');
-    expect([...new Set(ids)].sort()).toEqual([...MENU_ACTIONS].sort());
+    expect([...new Set(ids)].sort()).toEqual(MENU_ACTIONS.filter((a) => !dynamic.has(a)).sort());
   });
 
   it('are accepted by the page only from the list, and every app action is on it', () => {
