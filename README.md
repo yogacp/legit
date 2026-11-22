@@ -71,7 +71,7 @@ The token goes from the form to the app, which keeps it in the system keychain (
 To clone, paste a URL in **Clone a repository** and choose HTTPS or SSH (the switch converts the URL between both forms). The optional folder can be nested, like `team/app`, and always stays inside the workspace.
 
 - **HTTPS** uses the git credential manager already set up on your computer (macOS Keychain, Git Credential Manager on Windows). If a private clone fails with an authentication error, run any git command against that server once in a terminal so the credential manager saves your login.
-- **SSH** uses your SSH key or ssh-agent. The server must accept SSH connections: `gitlab.example.com` sits behind Cloudflare and port 22 is closed, so use HTTPS for it.
+- **SSH** uses your SSH key or ssh-agent. The server must accept SSH connections: `gitlab.example.com` sits behind Cloudflare and port 22 is closed, so use HTTPS for it. Legit runs ssh without prompts, so two things must be done first: the host must be trusted (an unknown host fails with "Host key verification failed") and a key with a passphrase must be loaded in ssh-agent (otherwise "Permission denied (publickey)"). A failed SSH clone shows that reason, not only git's "Could not read from remote repository", and points to **Settings › SSH keys**, where **Trust a host** and **Add to ssh-agent** do both; see **SSH keys** below.
 - URLs with a username or token inside (`https://user:token@…`) are refused, so tokens never land in `.git/config` or logs.
 
 ## Working copy and history
@@ -178,7 +178,26 @@ The **SSH keys** section of Settings (also **Legit › SSH Keys…**, and a butt
 
 - Only `*.pub` files are ever read, and no API returns private key content. An existing private or public file is never replaced, and Legit refuses to create a key when `~/.ssh` already holds 50 public keys. The private key is written by `ssh-keygen` with mode 0600; `~/.ssh` is created with 0700 when missing.
 - Available only when Legit runs on your own computer (the desktop app, or the server started on this machine); never in Docker. Passphrases are not available on Windows yet; create a protected key with `ssh-keygen` in a terminal there.
-- Adding the key to ssh-agent is not included; run `ssh-add` (macOS: `ssh-add --apple-use-keychain`).
+
+#### Trust a host
+
+Legit runs ssh in batch mode, so it cannot ask whether to trust a new host. **Trust a host** does that step: pick gitlab.com, github.com or the host of a connected GitLab account, or type any host and an optional port, and press **Scan host**. Legit then connects to the host with `ssh-keyscan` (only when you press the button) and shows its key types and SHA256 fingerprints. Compare them with the fingerprints the host publishes (GitLab: its documented SSH host key fingerprints; GitHub: its SSH key fingerprints page), then press **Trust this host**. Only the keys shown are appended to `~/.ssh/known_hosts` (created with mode 0600, `~/.ssh` with 0700). The file is only appended to: existing lines are never edited or replaced. If a different key is already recorded for the host, Legit refuses and says the host may have been reinstalled or the connection intercepted. For github.com the fingerprints are also compared with what `api.github.com` publishes over https: a mismatch refuses, and if that API cannot be reached you compare by hand. GitLab is always compared by hand.
+
+If you approve without comparing, a forged host key could be recorded; that is the one risk this step leaves. Legit never uses `StrictHostKeyChecking=no` or `accept-new` and never edits `~/.ssh/config`.
+
+#### Add to ssh-agent
+
+Each key in the list shows **Loaded in ssh-agent**, or an **Add to ssh-agent…** button with a passphrase field for a key that has one. The passphrase goes through the same private socket as when a key is created, never through a command line, environment variable or log, and a wrong passphrase loads nothing. Legit never starts an agent: one must be running and reachable through `SSH_AUTH_SOCK`, such as the macOS login agent, which the desktop app shares with Terminal. A loaded key stays until you log out, restart or run `ssh-add -D`.
+
+On macOS an optional checkbox, **Remember the passphrase in the macOS keychain** (off by default), adds `--apple-use-keychain`; this has not been verified end to end. To have ssh load keys from the keychain on its own, you can add these lines to `~/.ssh/config` yourself (Legit never writes them):
+
+```
+Host *
+  AddKeysToAgent yes
+  UseKeychain yes
+```
+
+Host trust and Add to ssh-agent work on macOS and Linux first; ssh-agent and `known_hosts` handling on Windows has not been verified and is not enabled yet.
 
 ### Repository settings
 
@@ -266,6 +285,8 @@ The server can run git in your repositories, so treat it like a terminal.
 - Switching branches checks the working copy on the server, in the same locked step as the switch: uncommitted changes are never carried to another branch unless the request says to stash or commit them first.
 - Interactive rebase builds the todo on the server from the commits in the range: only `pick`, `reword`, `edit`, `squash`, `fixup` and `drop`, each commit exactly once, so `exec` and the other sequencer commands cannot be injected. Git's editors point at `scripts/rebase-editor.js`, which reads the plan from a file in the repository's git dir (removed when the rebase ends); messages never appear on a command line.
 - Hosted accounts: the access token is kept in the system keychain (the `keyring` crate, MIT or Apache-2.0, maintained by the Open Source Cooperative, whose store crates are used directly by the platform code) and travels only page → app command (`hosted_connect`, `hosted_disconnect`; no command returns a token) → keychain and the server's standard input. The server accepts account lines only when started by the desktop app, checks that the account id matches the address, accepts a GitLab address only as a bare https origin, never follows a redirect, and returns plain data about repositories with addresses that pass the clone check; errors name the host and never the token or the host's answer. Connecting is refused outright when the keychain is unavailable.
+- SSH host trust: a scan runs `ssh-keyscan` only on your action (10 s timeout, one at a time) and only when Legit runs on your own computer. The result is kept in memory, can be used once, expires after 5 minutes, and at most 5 are kept. Trusting writes exactly the scanned keys that were shown, never data from the page, append-only to `~/.ssh/known_hosts`; a different key already recorded for the host is refused, and for github.com a mismatch with the fingerprints `api.github.com` publishes is refused. Host names and ports are validated and no shell is used.
+- Add to ssh-agent: the key name must come from the listing of `~/.ssh`, never a path from the page. `ssh-add` gets its passphrase through the askpass broker, which answers exactly one time and only to the exact prompt for that key file; a missing or unreachable agent is an error (Legit never starts one).
 - Clone with a connected account: the token is given to git only through `GIT_ASKPASS` and a helper that holds no secret. It asks the server over a Unix socket in a 0700 temporary folder with a single-use 128-bit code (compared in constant time, bound to one host and port, valid until the clone ends or 35 minutes pass); the server parses git's question strictly and answers nothing else, logging refusals without the token or the code. The code is visible to other processes of the same user in the git process's environment; they could already read the keychain, so this is an accepted risk. A credential helper of your own that already has a login for that host is not consulted during such a clone. The same broker carries the SSH key passphrase for `ssh-keygen`.
 - Open-in buttons: the server starts a program only for a request from the token holder, only when it is bound to loopback (never in Docker), and only from a fixed list per operating system (`open`, `explorer.exe`, `xdg-open`, a few terminal programs), without a shell. The page opened is built on the server from the repository's own remote (`http`/`https` only, credentials and port removed; the request names only which remote); the folder is the validated repository path, given as a separate argument or as the working folder.
 - Stop Tracking and Ignore take validated repository-relative paths (matched literally), need `confirm: true` (untrack), refuse paths that are not tracked or, for Ignore, are tracked, and write only an exact, escaped `/path` line to `.gitignore`.
