@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { api, errorText } from './lib/api.js';
+  import SshHostsSection from './SshHostsSection.svelte';
 
   const TYPES = [
     ['ed25519', 'Ed25519'],
@@ -21,6 +22,11 @@
   let passphrase = $state('');
   let formError = $state('');
   let shown = $state('');
+  let agentFor = $state('');
+  let agentPass = $state('');
+  let agentKeychain = $state(false);
+  let agentBusy = $state(false);
+  let agentError = $state('');
 
   const gitlabAccounts = $derived(accounts.filter((a) => a.kind === 'gitlab'));
 
@@ -83,6 +89,43 @@
     }
   }
 
+  function openAgentForm(key) {
+    agentFor = key.name;
+    agentPass = '';
+    agentKeychain = false;
+    agentError = '';
+    setTimeout(() => document.getElementById(`ssh-agent-pass-${key.name}`)?.focus());
+  }
+
+  function closeAgentForm() {
+    agentPass = '';
+    agentError = '';
+    const name = agentFor;
+    agentFor = '';
+    setTimeout(() => document.getElementById(`ssh-agent-open-${name}`)?.focus());
+  }
+
+  async function addToAgent(event) {
+    event.preventDefault();
+    if (agentBusy) return;
+    agentBusy = true;
+    agentError = '';
+    const name = agentFor;
+    const secret = agentPass;
+    agentPass = '';
+    try {
+      await api.addSshKeyToAgent(name, secret, agentKeychain);
+      agentFor = '';
+      await load();
+      note = `${name} is loaded in ssh-agent. It stays there until you log out or restart.`;
+    } catch (err) {
+      agentError = errorText(err);
+      document.getElementById(`ssh-agent-pass-${name}`)?.focus();
+    } finally {
+      agentBusy = false;
+    }
+  }
+
   async function openHost(host, account) {
     note = '';
     try {
@@ -119,6 +162,7 @@
               <code class="name">{key.name}</code>
               <span class="kind">{key.type === 'ed25519' ? 'Ed25519' : key.type === 'rsa' ? `RSA ${key.bits}` : key.type.toUpperCase()}</span>
               {#if !key.hasPrivate}<span class="kind">no private key here</span>{/if}
+              {#if key.inAgent}<span class="kind loaded">Loaded in ssh-agent</span>{/if}
             </div>
             <p class="fp"><code>{key.fingerprint}</code>{#if key.comment}<span class="comment">{key.comment}</span>{/if}</p>
           </div>
@@ -127,7 +171,33 @@
             <button class="btn small" type="button" aria-expanded={shown === key.name} onclick={() => (shown = shown === key.name ? '' : key.name)}>
               {shown === key.name ? 'Hide' : 'Show'}
             </button>
+            {#if key.hasPrivate && !key.inAgent && info.agent === 'available' && agentFor !== key.name}
+              <button class="btn small" type="button" id="ssh-agent-open-{key.name}" onclick={() => openAgentForm(key)}>Add to ssh-agent…</button>
+            {/if}
           </div>
+          {#if key.hasPrivate && !key.inAgent && info.agent === 'unavailable'}
+            <p class="agent-help">No ssh-agent is running in this session. Start one, or run <code>ssh-add</code> in a terminal.</p>
+          {/if}
+          {#if agentFor === key.name}
+            <form class="agent" onsubmit={addToAgent}>
+              <div class="field-row">
+                <label class="field-label" for="ssh-agent-pass-{key.name}">Passphrase of {key.name}</label>
+                <input id="ssh-agent-pass-{key.name}" class="field" type="password" bind:value={agentPass} maxlength="256" autocomplete="new-password" aria-describedby="ssh-agent-help-{key.name}" />
+                <p class="field-help" id="ssh-agent-help-{key.name}">Leave it empty if the key has no passphrase. It is used once to load the key and is not kept by Legit.</p>
+              </div>
+              {#if info.keychainSupported}
+                <label class="check">
+                  <input type="checkbox" bind:checked={agentKeychain} />
+                  Remember the passphrase in the macOS keychain
+                </label>
+              {/if}
+              {#if agentError}<p class="field-error" role="alert">{agentError}</p>{/if}
+              <div class="form-actions">
+                <button class="btn small" type="button" onclick={closeAgentForm}>Cancel</button>
+                <button class="btn small" type="submit" disabled={agentBusy} aria-busy={agentBusy}>Add to ssh-agent</button>
+              </div>
+            </form>
+          {/if}
           {#if shown === key.name}
             <textarea class="field key-text" readonly rows="3" spellcheck="false" aria-label="Public key {key.name}" onfocus={(e) => e.currentTarget.select()}>{key.publicKey}</textarea>
           {/if}
@@ -137,6 +207,8 @@
   {:else}
     <p class="help">There is no public key in <code>~/.ssh</code> yet.</p>
   {/if}
+
+  <SshHostsSection accounts={gitlabAccounts} />
 
   <div class="hosts">
     <p class="name" id="ssh-hosts-label">Add a key to a host</p>
@@ -274,6 +346,37 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+  .loaded {
+    color: var(--ink);
+  }
+  .agent,
+  .agent-help {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .agent-help {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .agent {
+    display: grid;
+    gap: 10px;
+    max-width: 420px;
+  }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    color: var(--ink);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .check input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--primary);
   }
   .key-text {
     flex: 1 1 100%;
