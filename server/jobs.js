@@ -31,6 +31,10 @@ export function errorSummary(lines, code) {
   const index = lines.findLastIndex((l) => ERROR_LINE.test(l));
   if (index < 0) return (lines.at(-1) ?? `git exited with code ${code}`).slice(0, 300);
   let text = lines[index];
+  // ssh says why on the line before git's generic "Could not read from remote repository"
+  if (/^fatal: Could not read from remote repository/.test(text) && index > 0 && !/^(remote:|Cloning into|Fetching|From )/.test(lines[index - 1])) {
+    text = `${lines[index - 1]} ${text}`;
+  }
   if (text.endsWith(':')) {
     const rest = lines.slice(index + 1, index + 6);
     const stop = rest.findIndex((l) => /^(Aborting|hint:)/.test(l));
