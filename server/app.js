@@ -7,6 +7,7 @@ import { createAgentLogs, defaultAgentLogDir } from './agent-logs.js';
 import { DEFAULT_HOOK } from './ai.js';
 import { createRoutes } from './api.js';
 import { createHosted, hostedRoutes } from './hosted.js';
+import { sshKeysRoutes } from './ssh-keys.js';
 import { createSettings } from './settings.js';
 import { systemOpener } from './open.js';
 import { createAskpass } from './askpass.js';
@@ -140,6 +141,7 @@ export function createApp({
       return { root: rootManager.display(real), rootPath: real };
     },
     ...hostedRoutes({ hosted }),
+    ...sshKeysRoutes({ home, canOpen, opener, hosted, askpass, log }),
     'GET /api/settings': async () => settings.get(),
     'POST /api/settings': async ({ body }) => settings.update(body),
     'GET /api/ai/agent-logs': async () => agentLogs.status(),
