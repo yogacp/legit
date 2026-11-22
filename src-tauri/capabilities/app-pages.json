@@ -6,5 +6,5 @@
   "remote": {
     "urls": ["http://localhost:*/*", "http://127.0.0.1:*/*"]
   },
-  "permissions": ["allow-menu-state"]
+  "permissions": ["allow-menu-state", "allow-hosted-connect", "allow-hosted-disconnect"]
 }

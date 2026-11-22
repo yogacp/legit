@@ -314,6 +314,7 @@
       else if (action === 'close-tab' && repo && !settingsOpen) closeRepoTab(repo);
       else if (action === 'show-repositories') navigate(null);
       else if (action === 'clear-recent') clearRecent();
+      else if (action === 'show-hosted') openPicker('tab', 'hosted');
       else if (RECENT_ACTIONS.includes(action)) {
         // The name comes from the list this page sent, so a stale click cannot open something else
         const name = menuState.recent[RECENT_ACTIONS.indexOf(action)];

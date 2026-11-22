@@ -37,3 +37,17 @@ export async function sendMenuState(state) {
     // The menu simply keeps what it had
   }
 }
+
+// Hosted accounts: the token goes from the form straight to the app, which keeps it in the system keychain.
+// Nothing ever hands a token back.
+async function call(command, args) {
+  if (!isDesktop()) throw new Error('Hosted accounts are available in the desktop app');
+  try {
+    return await window.__TAURI_INTERNALS__.invoke(command, args);
+  } catch (error) {
+    throw new Error(typeof error === 'string' ? error : (error?.message ?? 'The app refused'));
+  }
+}
+
+export const connectHosted = ({ kind, url, token }) => call('hosted_connect', { kind, url, token });
+export const disconnectHosted = (id) => call('hosted_disconnect', { id });

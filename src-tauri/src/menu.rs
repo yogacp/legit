@@ -69,6 +69,7 @@ pub const MENU_ACTIONS: &[&str] = &[
     "next-tab",
     "move-tab",
     "help",
+    "show-hosted",
     "open-recent-0",
     "open-recent-1",
     "open-recent-2",
@@ -279,6 +280,7 @@ pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         &PredefinedMenuItem::maximize(app, None)?,
         &bar.separator()?,
         &bar.item("show-repositories", "Show Repository Browser", Some("CmdOrCtrl+0"))?,
+        &bar.item("show-hosted", "Show Remote Hosted Repositories", Some("CmdOrCtrl+Shift+H"))?,
         &bar.separator()?,
         &bar.item("prev-tab", "Show Previous Tab", Some("Ctrl+Shift+Tab"))?,
         &bar.item("next-tab", "Show Next Tab", Some("Ctrl+Tab"))?,
@@ -528,7 +530,7 @@ mod tests {
     #[test]
     fn nothing_that_needs_a_repository_is_enabled_without_one() {
         let nothing = MenuState::default();
-        let always = ["new", "open", "toggle-tabbar", "theme-system", "theme-light", "theme-dark", "toggle-sidebar", "toggle-branch-labels", "toggle-tag-labels", "show-repositories", "help"];
+        let always = ["new", "open", "toggle-tabbar", "theme-system", "theme-light", "theme-dark", "toggle-sidebar", "toggle-branch-labels", "toggle-tag-labels", "show-repositories", "show-hosted", "help"];
         for action in MENU_ACTIONS {
             let expected = always.contains(action) || action.starts_with("open-recent-");
             assert_eq!(enabled_for(action, &nothing), expected, "{action}");
