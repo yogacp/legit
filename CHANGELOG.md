@@ -20,6 +20,11 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 - **Stop Tracking** and **Ignore** for files.
 - **Hosted accounts** in the desktop app: connect GitLab or GitHub with an access token kept in the system keychain, list your repositories in the picker's Remote view and clone from there.
 - An **empty state** with a drop area when no workspace is chosen: drop a folder on the desktop app, or press **Scan a directory**.
+- **Blame** (annotate): who last changed each line of a file, from Working copy or History; picking a commit opens it.
+- **Apply Patch**: check a patch file or pasted text, then apply it to the working copy, to the index, or as commits (`git am`).
+- **Submodules and subtrees** in the repository settings: list, add, update and remove submodules; add, link, pull and push subtrees.
+- **Git LFS** tab: set up LFS for a repository and track or untrack patterns (needs git-lfs installed).
+- **Git flow** tab: set up the branching model (compatible with the git-flow AVH settings) and start and finish features, releases and hotfixes.
 - A real **menu bar** in the desktop app (File, Edit, View, Repository, Actions, Window, Help) whose items follow what you are doing and are greyed out when they do not apply, with Open Recent.
 
 ### Changed
@@ -34,6 +39,7 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 ### Known limitations
 
 - Same as before: the installers are not notarized or code-signed, there is no auto-update, and the Windows and Linux installers are built on those systems.
+- Git LFS was tested against a stand-in `git-lfs` command, not the real one. Submodule and subtree remotes were tested with local repositories, not over https or ssh.
 - The menu bar, hosted accounts and opening programs were tested on macOS only. On Linux, hosted accounts need a Secret Service such as GNOME Keyring or KWallet.
 
 ## [1.1.1] - 2026-11-20
