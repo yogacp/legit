@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import BranchSwitcher from './BranchSwitcher.svelte';
+  import ApplyPatchDialog from './ApplyPatchDialog.svelte';
   import BlameDialog from './BlameDialog.svelte';
   import ConflictBanner from './ConflictBanner.svelte';
   import Dialog from './Dialog.svelte';
@@ -97,6 +98,7 @@
   let repoSettingsTab = $state('template');
   let mergeDialog = $state(null);
   let blameTarget = $state(null);
+  let applyPatchOpen = $state(false);
   // The text the commit message box starts with (this repository's template mode decides which one)
   let template = $state('');
   let worktreeDialog = $state(null);
@@ -586,6 +588,7 @@
       'open-terminal': () => openTarget('terminal'),
       'create-patch': () => createPatchFromMenu(),
       blame: () => blameFromMenu(),
+      'apply-patch': () => (applyPatchOpen = true),
       stage: () => {
         const files = chosenFiles();
         if (files) act(() => api.stage(files.map((f) => f.path)));
@@ -765,6 +768,9 @@
         />
         <button class="icon-btn" type="button" onclick={() => openRepoSettings()} aria-label="Repository settings" title="Repository settings">
           <Icon name="gear" />
+        </button>
+        <button class="icon-btn" type="button" onclick={() => (applyPatchOpen = true)} aria-label="Apply a patch" title="Apply a patch">
+          <Icon name="file-arrow-down" />
         </button>
         {#if openInfo?.enabled}
           <div class="open-tools" role="group" aria-label="Open this repository">
@@ -1060,6 +1066,18 @@
     ontemplate={templateSaved}
     onremotes={refreshAll}
     {onunauthorized}
+  />
+{/if}
+
+{#if applyPatchOpen}
+  <ApplyPatchDialog
+    repoApi={api}
+    onclose={() => (applyPatchOpen = false)}
+    onapplied={(message) => {
+      applyPatchOpen = false;
+      say('ok', message);
+      refreshAll();
+    }}
   />
 {/if}
 
