@@ -50,6 +50,8 @@ pub const MENU_ACTIONS: &[&str] = &[
     "archive",
     "rebase",
     "add-remote",
+    "add-submodule",
+    "add-subtree",
     "view-remote",
     "pull-request",
     "show-folder",
@@ -126,7 +128,7 @@ pub fn enabled_for(id: &str, s: &MenuState) -> bool {
         "resolve-ours" | "resolve-theirs" => files && s.conflict,
         "continue" | "abort" => repo && s.operation,
         "repo-settings" | "refresh" | "commit" | "stash" | "push" | "pull" | "fetch"
-        | "checkout" | "branch" | "merge" | "tag" | "archive" | "rebase" | "add-remote"
+        | "checkout" | "branch" | "merge" | "tag" | "archive" | "rebase" | "add-remote" | "add-submodule" | "add-subtree"
         | "view-working" | "view-history" | "apply-patch" => repo,
         _ => true,
     }
@@ -338,6 +340,8 @@ fn repository_menu(bar: &Bar) -> tauri::Result<Submenu<Wry>> {
             &bar.item("rebase", "Interactive Rebase…", None)?,
             &bar.separator()?,
             &bar.item("add-remote", "Add Remote…", None)?,
+            &bar.item("add-submodule", "Add Submodule…", None)?,
+            &bar.item("add-subtree", "Add/Link Subtree…", None)?,
             &bar.separator()?,
             &bar.item("view-remote", "View Remote", Some("CmdOrCtrl+Shift+W"))?,
             &bar.item("pull-request", "Create Pull Request…", Some("CmdOrCtrl+Alt+P"))?,

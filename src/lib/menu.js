@@ -31,6 +31,8 @@ export const MENU_ACTIONS = [
   'archive',
   'rebase',
   'add-remote',
+  'add-submodule',
+  'add-subtree',
   'view-remote',
   'pull-request',
   'show-folder',
