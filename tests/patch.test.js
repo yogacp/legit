@@ -33,6 +33,21 @@ describe('errorSummary', () => {
     expect(errorSummary(['remote: Counting', 'fatal: Could not read from remote repository.'], 128)).toBe('fatal: Could not read from remote repository.');
     expect(errorSummary(['fatal: Could not read from remote repository.'], 128)).toBe('fatal: Could not read from remote repository.');
   });
+
+  it('keeps the reason of a submodule clone that failed', () => {
+    const lines = [
+      "Cloning into '/w/app/lib'...",
+      "fatal: could not read Username for 'https://git.example.com': terminal prompts disabled",
+      "fatal: clone of 'https://git.example.com/team/lib.git' into submodule path '/w/app/lib' failed",
+      "Failed to clone 'lib'. Retry scheduled",
+      "Cloning into '/w/app/lib'...",
+      "fatal: could not read Username for 'https://git.example.com': terminal prompts disabled",
+      "fatal: clone of 'https://git.example.com/team/lib.git' into submodule path '/w/app/lib' failed",
+      "Failed to clone 'lib' a second time, aborting",
+    ];
+    expect(errorSummary(lines, 1)).toMatch(/^fatal: could not read Username for 'https:\/\/git\.example\.com': terminal prompts disabled fatal: clone of /);
+    expect(errorSummary(["Cloning into 'x'...", "fatal: clone of 'u' into submodule path 'p' failed"], 1)).toBe("fatal: clone of 'u' into submodule path 'p' failed");
+  });
 });
 import { parseCommitMeta, parseHistory, parseNameStatus, parseRef, parseRemoteBranches, parseTags } from '../server/parse.js';
 import { hunkPatch, publicHunks, splitHunks } from '../server/patch.js';
