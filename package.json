@@ -11,6 +11,7 @@
     "start": "vite build --logLevel warn && node server/index.js --open",
     "serve": "node server/index.js",
     "doctor": "node scripts/doctor.js",
+    "verify:windows": "node scripts/verify-windows-askpass.js",
     "build": "vite build",
     "test": "vitest run",
     "desktop:dev": "tauri dev",
