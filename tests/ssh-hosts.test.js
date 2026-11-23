@@ -13,6 +13,11 @@ const makeHome = () => {
   return home;
 };
 
+// Also for the blocks that run after the main one has finished
+afterAll(() => {
+  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+});
+
 const fingerprintOf = (file) => execFileSync('ssh-keygen', ['-lf', file], { encoding: 'utf8' }).split(' ')[1];
 const publicKeyOf = (file) => readFileSync(`${file}.pub`, 'utf8').trim().split(' ');
 
