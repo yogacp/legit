@@ -9,6 +9,8 @@
 
   const PROTECTED = new Set(['main', 'master']);
   const DONE_TEXT = { fetch: 'Fetched', pull: 'Pulled', push: 'Pushed' };
+  // The same pattern the server uses to tell a refused login from other failures
+  const AUTH_FAILURE = /could not read (Username|Password)|terminal prompts disabled|Authentication failed|HTTP Basic: Access denied|returned error: 40[13]/i;
 
   let job = $state({ status: 'idle' });
   let failure = $state(null);
@@ -19,6 +21,8 @@
   let pollTimer;
   // Id of this repository's job that this window saw running; only its end is announced here
   let watched = null;
+  // The request that started the job with this id, so a failed one can be sent again
+  let sent = null;
 
   const branch = $derived(status?.branch && status.branch !== '(detached)' ? status.branch : null);
   const running = $derived(job.status === 'running');
@@ -45,11 +49,15 @@
       failure = null;
       onnotice?.('ok', `${DONE_TEXT[job.kind]}${job.branch ? ` ${job.branch}` : ''}${job.kind === 'push' && job.remote ? ` to ${job.remote}` : ''}`);
     } else if (job.status === 'failed') {
+      const diverged = job.kind === 'pull' && /fast-forward|diverg/i.test(job.error ?? '');
+      const rejected = job.kind === 'push' && /rejected|non-fast-forward|fetch first/i.test(job.error ?? '');
       failure = {
         kind: job.kind,
         error: job.error,
-        diverged: job.kind === 'pull' && /fast-forward|diverg/i.test(job.error ?? ''),
-        rejected: job.kind === 'push' && /rejected|non-fast-forward|fetch first/i.test(job.error ?? ''),
+        diverged,
+        rejected,
+        // Only a click puts a connected account to use, and only once per failure
+        retry: !diverged && !rejected && !job.viaAccount && Boolean(job.accountHost) && AUTH_FAILURE.test(job.error ?? '') ? { host: job.accountHost, body: sent?.id === job.id ? sent.body : { action: job.kind } } : null,
       };
       onnotice?.('error', `${job.kind[0].toUpperCase()}${job.kind.slice(1)} failed: ${job.error}`);
     } else if (job.status === 'cancelled') {
@@ -62,6 +70,7 @@
     failure = null;
     try {
       job = await repoApi.sync(body);
+      sent = { id: job.id, body };
       watched = job.id;
       poll();
     } catch (error) {
@@ -163,6 +172,13 @@
       <button class="btn small" type="button" onclick={() => start({ action: 'pull', mode: 'rebase' })}>Pull with rebase</button>
     {:else if failure?.rejected && canForce}
       <button class="btn small danger-outline" type="button" onclick={openForce}>Force push…</button>
+    {:else if failure?.retry}
+      {#if failure.kind === 'push'}
+        <span class="hint note">Pushing needs a token with write access (GitLab: write_repository; GitHub: repo, or write access to Contents).</span>
+      {/if}
+      <button class="btn small" type="button" disabled={running} onclick={() => start({ ...failure.retry.body, useAccount: true })}>
+        Retry with your {failure.retry.host} account
+      </button>
     {/if}
     <button class="btn small" type="button" disabled={running} onclick={() => start({ action: 'fetch' })} title="git fetch --all --prune">
       <Icon name="arrow-clockwise" size={16} />Fetch
@@ -260,6 +276,10 @@
   .hint {
     color: var(--body);
     font-size: 13px;
+  }
+  .note {
+    flex: 1 1 100%;
+    text-align: right;
   }
   .danger-outline {
     color: var(--error-text);

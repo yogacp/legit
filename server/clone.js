@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { authHint, withoutCredentialHelpers } from './account-auth.js';
 import { gitPolicy } from './askpass.js';
 import { networkEnv } from './jobs.js';
 import { HttpError } from './validate.js';
@@ -59,9 +60,7 @@ function isEmptyDir(path) {
   }
 }
 
-const AUTH_FAILURE = /could not read (Username|Password)|terminal prompts disabled|Authentication failed|HTTP Basic: Access denied|returned error: 40[13]/i;
-
-// What to tell the person when a clone over https is refused for lack of (valid) credentials
+// What to tell the person when a clone is refused for lack of (valid) credentials
 export function cloneHint(error, { protocol = 'https', host, usedAccount, canConnect }) {
   if (protocol === 'ssh') {
     if (/Host key verification failed/i.test(error)) return `${error} Trust ${host} first: Settings › SSH keys › Trust a host.`;
@@ -70,18 +69,7 @@ export function cloneHint(error, { protocol = 'https', host, usedAccount, canCon
     }
     return error;
   }
-  if (!AUTH_FAILURE.test(error)) return error;
-  if (usedAccount) {
-    return `${error} Legit used your ${host} account. Check that its token can read repositories (GitLab: read_repository; GitHub: read access to Contents, or the repo scope).`;
-  }
-  return `${error} ${canConnect ? `Connect your ${host} account in Remote, or save` : 'Save'} a login for ${host} in git.`;
-}
-
-// git offers every stored credential to the helpers again after a login worked; the token must not end up in one
-function withoutCredentialHelpers(env) {
-  const count = Number.parseInt(env.GIT_CONFIG_COUNT ?? '0', 10);
-  const n = Number.isInteger(count) && count >= 0 ? count : 0;
-  return { ...env, GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: 'credential.helper', [`GIT_CONFIG_VALUE_${n}`]: '' };
+  return authHint(error, { host, usedAccount, canConnect });
 }
 
 export function createCloner({ getWorkspace, protocols = DEFAULT_PROTOCOLS, runner, hosted = null, askpass = null }) {

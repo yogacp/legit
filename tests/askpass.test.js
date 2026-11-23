@@ -95,6 +95,45 @@ describe.skipIf(process.platform === 'win32')('askpass broker', () => {
     expect((await ask(grant, "Password for 'https://oauth2@git.example.com': ")).code).not.toBe(0);
   });
 
+  describe('several hosts in one grant', () => {
+    const accounts = { a: { kind: 'gitlab', token: 'glpat-A-SECRET-1234567890' }, b: { kind: 'github', token: 'ghp_B_SECRET_1234567890' } };
+    const many = { credential: (id) => accounts[id] ?? null };
+    const targets = [
+      { authority: 'a.example.com', accountId: 'a' },
+      { authority: 'b.example.com:8443', accountId: 'b' },
+    ];
+    const grantFor = () => make().issue({ purpose: 'sync', answer: gitPolicy({ hosted: many, targets }) });
+
+    it('answers each host with its own account and nothing for a host that is not listed', async () => {
+      const grant = await grantFor();
+      expect(await ask(grant, "Username for 'https://a.example.com': ")).toEqual({ code: 0, out: 'oauth2\n' });
+      expect(await ask(grant, "Password for 'https://oauth2@a.example.com': ")).toEqual({ code: 0, out: `${accounts.a.token}\n` });
+      expect(await ask(grant, "Username for 'https://b.example.com:8443': ")).toEqual({ code: 0, out: 'x-access-token\n' });
+      expect(await ask(grant, "Password for 'https://x-access-token@b.example.com:8443': ")).toEqual({ code: 0, out: `${accounts.b.token}\n` });
+      for (const prompt of ["Password for 'https://c.example.com': ", "Password for 'https://b.example.com': ", "Password for 'https://A.EXAMPLE.COM.evil.example': "]) {
+        const refused = await ask(grant, prompt);
+        expect(refused).toEqual({ code: expect.any(Number), out: '' });
+        expect(refused.code).not.toBe(0);
+      }
+      expect(JSON.stringify(logs)).not.toContain('SECRET');
+    });
+
+    it('counts the two answers of a kind per host, so one host cannot use up the other', async () => {
+      const grant = await grantFor();
+      const prompt = (host) => `Password for 'https://u@${host}': `;
+      expect((await ask(grant, prompt('a.example.com'))).code).toBe(0);
+      expect((await ask(grant, prompt('a.example.com'))).code).toBe(0);
+      expect((await ask(grant, prompt('a.example.com'))).code).not.toBe(0);
+      expect(logs.at(-1)).toMatchObject({ event: 'askpass_refused', reason: 'limit' });
+      expect((await ask(grant, prompt('b.example.com:8443'))).code).toBe(0);
+    });
+
+    it('still works with the single authority of a clone and ignores case in the host', async () => {
+      const grant = await gitGrant();
+      expect(await ask(grant, "Password for 'https://oauth2@GIT.EXAMPLE.COM': ")).toEqual({ code: 0, out: `${TOKEN}\n` });
+    });
+  });
+
   it('keeps the socket in a folder only the current user can open and removes it on close', async () => {
     const grant = await gitGrant();
     const dir = dirname(grant.program);
