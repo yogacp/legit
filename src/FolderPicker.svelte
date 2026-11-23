@@ -4,7 +4,19 @@
   import Panel from './Panel.svelte';
   import { api, errorText } from './lib/api.js';
 
-  let { start = null, current = null, chooseLabel = 'Use this folder', onchoose, oncancel, onunauthorized } = $props();
+  let {
+    start = null,
+    current = null,
+    chooseLabel = 'Use this folder',
+    cannotChoose = 'This folder cannot be the workspace',
+    showSuggestions = true,
+    unlistedNote = '',
+    browse = (path) => api.folders(path),
+    mkdir = (parent, name) => api.createFolder(parent, name),
+    onchoose,
+    oncancel,
+    onunauthorized,
+  } = $props();
 
   let listing = $state(null);
   let suggestions = $state([]);
@@ -26,7 +38,7 @@
     loading = true;
     error = '';
     try {
-      listing = await api.folders(path);
+      listing = await browse(path);
       cursor = 0;
       creating = null;
       if (focus) {
@@ -45,7 +57,7 @@
     choosing = true;
     error = '';
     try {
-      await onchoose(listing.path);
+      await onchoose(listing.path, listing);
     } catch (err) {
       fail(err);
     } finally {
@@ -61,7 +73,7 @@
       return;
     }
     try {
-      const made = await api.createFolder(listing.path, name);
+      const made = await mkdir(listing.path, name);
       await open(made.path);
     } catch (err) {
       if (err?.status === 401) return onunauthorized?.();
@@ -76,10 +88,12 @@
   }
 
   onMount(async () => {
-    try {
-      suggestions = (await api.folderSuggestions()).suggestions;
-    } catch (err) {
-      fail(err);
+    if (showSuggestions) {
+      try {
+        suggestions = (await api.folderSuggestions()).suggestions;
+      } catch (err) {
+        fail(err);
+      }
     }
     await open(start ?? null, { focus: true });
   });
@@ -173,8 +187,9 @@
     <p class="selected">
       {#if listing}
         <span class="sel-label">Selected</span> <code>{listing.display}</code>
-        {#if !listing.canChoose}<span class="hint">{listing.reason ?? 'This folder cannot be the workspace'}.</span>
+        {#if !listing.canChoose}<span class="hint">{listing.reason ?? cannotChoose}.</span>
         {:else if listing.isRepo}<span class="hint">This folder is itself a git repository.</span>{/if}
+        {#if unlistedNote && listing.listed === false}<span class="hint" role="status">{unlistedNote}</span>{/if}
       {/if}
     </p>
     <div class="dialog-actions">
