@@ -1,3 +1,4 @@
+import { accountJob, httpsAuthority } from './account-auth.js';
 import { networkEnv } from './jobs.js';
 import { parseCloneUrl } from './clone.js';
 import { redact } from './git.js';
@@ -30,7 +31,7 @@ export function parseGitmodules(raw) {
   return byPath;
 }
 
-export function submoduleRoutes({ repo, run, out, exclusive, runner, protocols }) {
+export function submoduleRoutes({ repo, run, out, exclusive, runner, protocols, hosted = null, askpass = null, log = () => {} }) {
   async function list() {
     const status = parseSubmoduleStatus(await out(['submodule', 'status']));
     const config = parseGitmodules((await run(['config', '-f', '.gitmodules', '--get-regexp', '^submodule\\..*\\.(path|url|branch)$'], { ok: [0, 1, 128] })).stdout);
@@ -40,10 +41,41 @@ export function submoduleRoutes({ repo, run, out, exclusive, runner, protocols }
     });
   }
 
-  function startJob(kind, args, meta) {
+  // The https hosts an update talks to: the remotes of this repository and the submodules it will touch (one git process
+  // each). A relative submodule address (../lib.git) only tells its host through the first remote. Addresses are only read.
+  async function updateTargets(only) {
+    const remotes = (await out(['remote'])).split('\n').filter(Boolean);
+    const remoteUrls = [];
+    for (const name of remotes) remoteUrls.push((await out(['remote', 'get-url', name])).trim());
+    const base = remoteUrls.find((u) => httpsAuthority(u)) ?? remoteUrls[0] ?? null;
+    const named = new Map();
+    for (const file of [['-f', '.gitmodules'], []]) {
+      const res = await run(['config', ...file, '--get-regexp', '^submodule\\..*\\.(path|url)$'], { ok: [0, 1, 128] });
+      for (const line of res.stdout.split('\n')) {
+        const match = /^submodule\.(.+)\.(path|url) (.*)$/.exec(line);
+        if (!match) continue;
+        const entry = named.get(match[1]) ?? {};
+        entry[match[2]] = match[3];
+        named.set(match[1], entry);
+      }
+    }
+    const urls = [...named.values()].filter((e) => e.url && (only === null || e.path === only)).map((e) => e.url);
+    const resolved = urls.map((u) => {
+      if (!/^\.\.?\//.test(u)) return u;
+      try {
+        return base && httpsAuthority(base) ? new URL(u, base).href : null;
+      } catch {
+        return null;
+      }
+    });
+    return [...remoteUrls, ...resolved].map((u) => ({ authority: u ? httpsAuthority(u) : null, count: 1 }));
+  }
+
+  function startJob(kind, args, meta, { targets, useAccount, anyAccountHost = false }) {
     if (!runner) throw new HttpError(500, 'Background jobs are not available');
     if (runner.status().status === 'running') throw new HttpError(409, 'Another git job is already running');
-    return { ...runner.start({ kind, args, cwd: repo, env: networkEnv(protocols), meta, scope: repo }), here: true };
+    const account = accountJob({ hosted, askpass, baseEnv: networkEnv(protocols), targets, useAccount, kind, anyAccountHost, log });
+    return account.start(runner, { kind, args, cwd: repo, meta, scope: repo }).then((started) => ({ ...started, here: true }));
   }
 
   return {
@@ -58,18 +90,20 @@ export function submoduleRoutes({ repo, run, out, exclusive, runner, protocols }
         const exists = await run(['ls-files', '--error-unmatch', '--', path], { ok: [0, 1] });
         if (exists.code === 0) throw new HttpError(409, `${path} is already part of the repository`);
         const branch = body.branch === undefined || body.branch === '' ? null : safeBranchName(body.branch);
-        return startJob('submodule-add', ['submodule', 'add', ...(branch ? ['-b', branch] : []), '--', url, path], { path });
+        return startJob('submodule-add', ['submodule', 'add', ...(branch ? ['-b', branch] : []), '--', url, path], { path }, { targets: [{ authority: httpsAuthority(url), count: 1 }], useAccount: body.useAccount });
       }),
 
     'POST /api/submodule/update': ({ body }) =>
       exclusive(async () => {
         let only = [];
+        let path = null;
         if (body.path !== undefined) {
-          const path = safePath(body.path);
+          path = safePath(body.path);
           if (!(await list()).some((s) => s.path === path)) throw new HttpError(404, 'Submodule not found');
           only = ['--', path];
         }
-        return startJob('submodule-update', ['submodule', 'update', '--init', '--recursive', ...only], {});
+        // Submodules inside submodules are not known yet: any host with a connected account may sign in for them
+        return startJob('submodule-update', ['submodule', 'update', '--init', '--recursive', ...only], {}, { targets: await updateTargets(path), useAccount: body.useAccount, anyAccountHost: true });
       }),
 
     // Deinit, then remove the entry and the folder; the removal is staged, and the clone stays in .git/modules

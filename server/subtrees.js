@@ -1,3 +1,4 @@
+import { accountJob, httpsAuthority } from './account-auth.js';
 import { networkEnv } from './jobs.js';
 import { parseCloneUrl } from './clone.js';
 import { HttpError, safePath } from './validate.js';
@@ -15,7 +16,7 @@ export function parseSubtreeDirs(raw) {
   return dirs;
 }
 
-export function subtreeRoutes({ repo, run, out, exclusive, runner, protocols }) {
+export function subtreeRoutes({ repo, run, out, exclusive, runner, protocols, hosted = null, askpass = null, log = () => {} }) {
   // Without arguments git subtree prints its usage (on standard output); a git without it says it is not a command
   async function available() {
     const res = await run(['subtree'], { ok: [0, 1, 129], raw: true });
@@ -54,11 +55,13 @@ export function subtreeRoutes({ repo, run, out, exclusive, runner, protocols }) 
       throw new HttpError(409, 'Commit or stash your changes first; git subtree needs a clean working copy');
     }
     const squash = body.squash === true && action !== 'push' ? ['--squash'] : [];
-    const job = runner.start({
-      kind: `subtree-${action}`,
+    // git subtree runs a few git commands (fetch, then merge or push) that may each ask for a login
+    const kind = `subtree-${action}`;
+    const account = accountJob({ hosted, askpass, baseEnv: networkEnv(protocols), targets: [{ authority: httpsAuthority(url), count: 2 }], useAccount: body.useAccount, kind, write: action === 'push', log });
+    const job = await account.start(runner, {
+      kind,
       args: ['subtree', action, `--prefix=${prefix}`, ...squash, url, body.ref],
       cwd: repo,
-      env: networkEnv(protocols),
       meta: { prefix },
       scope: repo,
       onFinish: (status) => {
