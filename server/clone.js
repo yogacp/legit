@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { gitPolicy } from './askpass.js';
 import { networkEnv } from './jobs.js';
 import { HttpError } from './validate.js';
 
@@ -58,8 +59,33 @@ function isEmptyDir(path) {
   }
 }
 
-export function createCloner({ getWorkspace, protocols = DEFAULT_PROTOCOLS, runner }) {
-  function start(body) {
+const AUTH_FAILURE = /could not read (Username|Password)|terminal prompts disabled|Authentication failed|HTTP Basic: Access denied|returned error: 40[13]/i;
+
+// What to tell the person when a clone over https is refused for lack of (valid) credentials
+export function cloneHint(error, { protocol = 'https', host, usedAccount, canConnect }) {
+  if (protocol === 'ssh') {
+    if (/Host key verification failed/i.test(error)) return `${error} Trust ${host} first: Settings › SSH keys › Trust a host.`;
+    if (/Permission denied \(publickey/i.test(error)) {
+      return `${error} Check that your public key is added on ${host}, and that a key with a passphrase is loaded in ssh-agent (Settings › SSH keys).`;
+    }
+    return error;
+  }
+  if (!AUTH_FAILURE.test(error)) return error;
+  if (usedAccount) {
+    return `${error} Legit used your ${host} account. Check that its token can read repositories (GitLab: read_repository; GitHub: read access to Contents, or the repo scope).`;
+  }
+  return `${error} ${canConnect ? `Connect your ${host} account in Remote, or save` : 'Save'} a login for ${host} in git.`;
+}
+
+// git offers every stored credential to the helpers again after a login worked; the token must not end up in one
+function withoutCredentialHelpers(env) {
+  const count = Number.parseInt(env.GIT_CONFIG_COUNT ?? '0', 10);
+  const n = Number.isInteger(count) && count >= 0 ? count : 0;
+  return { ...env, GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: 'credential.helper', [`GIT_CONFIG_VALUE_${n}`]: '' };
+}
+
+export function createCloner({ getWorkspace, protocols = DEFAULT_PROTOCOLS, runner, hosted = null, askpass = null }) {
+  async function start(body) {
     const source = parseCloneUrl(body.url, protocols);
     const { rel, target } = getWorkspace().targetPath(
       typeof body.folder === 'string' && body.folder.trim() !== '' ? body.folder.trim() : source.name,
@@ -68,12 +94,31 @@ export function createCloner({ getWorkspace, protocols = DEFAULT_PROTOCOLS, runn
     if (runner.status().status === 'running') throw new HttpError(409, 'Another git job is already running');
     mkdirSync(dirname(target), { recursive: true });
 
-    return runner.start({
-      kind: 'clone',
-      args: ['clone', '--progress', '--', source.url, target],
-      env: networkEnv(protocols),
-      meta: { folder: rel, host: source.host, protocol: source.protocol },
-    });
+    const authority = source.protocol === 'https' ? new URL(source.url).host.toLowerCase() : null;
+    const account = authority && askpass?.available ? hosted?.accountForCloneHost(authority) : null;
+    let env = networkEnv(protocols);
+    let grant = null;
+    if (account) {
+      grant = await askpass.issue({ purpose: 'clone', answer: gitPolicy({ hosted, authority, accountId: account.id }) });
+      env = { ...withoutCredentialHelpers(env), ...grant.env, GIT_ASKPASS: grant.program };
+    }
+    const explain = (error) => cloneHint(error, { protocol: source.protocol, host: source.host, usedAccount: Boolean(account), canConnect: Boolean(hosted?.available()) });
+
+    try {
+      const started = runner.start({
+        kind: 'clone',
+        args: ['clone', '--progress', '--', source.url, target],
+        env,
+        meta: { folder: rel, host: source.host, protocol: source.protocol },
+        onFinish: () => grant?.revoke(),
+        explain,
+      });
+      grant?.attach(started.id);
+      return started;
+    } catch (error) {
+      grant?.revoke();
+      throw error;
+    }
   }
 
   return { start };

@@ -28,6 +28,7 @@
   let job = $state({ status: 'idle' });
   let submitting = $state(false);
   let urlField = $state();
+  let accounts = $state([]);
   let pollTimer;
   // Set while this form watches a running clone; startedHere tells whether this form began it
   let watching = null;
@@ -36,6 +37,16 @@
   const method = $derived(detected === 'ssh' ? 'ssh' : detected === 'https' || detected === 'http' ? 'https' : preferred);
   const suggested = $derived(folderFromUrl(url));
   const running = $derived(job.status === 'running');
+  // A clone over https from the host of a connected account logs in with that account; the server decides, this only says so
+  const account = $derived.by(() => {
+    if (method !== 'https') return null;
+    try {
+      const { host } = new URL(url.trim());
+      return accounts.find((a) => a.cloneHost === host.toLowerCase()) ?? null;
+    } catch {
+      return null;
+    }
+  });
 
   export function focus() {
     urlField?.focus();
@@ -122,7 +133,16 @@
     }
   }
 
+  async function loadAccounts() {
+    try {
+      accounts = (await api.hostedAccounts()).accounts;
+    } catch {
+      accounts = [];
+    }
+  }
+
   onMount(async () => {
+    loadAccounts();
     await resumeRunningClone();
     if (autofocus && !running) {
       await tick();
@@ -172,9 +192,10 @@
         autocapitalize="off"
         spellcheck="false"
         aria-invalid={urlError ? 'true' : undefined}
-        aria-describedby={urlError ? `${uid}-url-error` : undefined}
+        aria-describedby={[urlError && `${uid}-url-error`, account && `${uid}-url-account`].filter(Boolean).join(' ') || undefined}
         aria-keyshortcuts={shortcut}
       />
+      {#if account}<p class="field-help" id="{uid}-url-account">Signs in with your connected {account.host} account.</p>{/if}
       {#if urlError}<p class="field-error" id="{uid}-url-error">{urlError}</p>{/if}
     </div>
 

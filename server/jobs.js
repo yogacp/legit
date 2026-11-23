@@ -31,6 +31,10 @@ export function errorSummary(lines, code) {
   const index = lines.findLastIndex((l) => ERROR_LINE.test(l));
   if (index < 0) return (lines.at(-1) ?? `git exited with code ${code}`).slice(0, 300);
   let text = lines[index];
+  // ssh says why on the line before git's generic "Could not read from remote repository"
+  if (/^fatal: Could not read from remote repository/.test(text) && index > 0 && !/^(remote:|Cloning into|Fetching|From )/.test(lines[index - 1])) {
+    text = `${lines[index - 1]} ${text}`;
+  }
   if (text.endsWith(':')) {
     const rest = lines.slice(index + 1, index + 6);
     const stop = rest.findIndex((l) => /^(Aborting|hint:)/.test(l));
@@ -46,7 +50,7 @@ export function createJobRunner({ timeoutMs = 30 * 60_000, log }) {
 
   function snapshot() {
     if (!job) return { status: 'idle' };
-    const { tail, cancelReason, scope, ...visible } = job;
+    const { tail, cancelReason, scope, onFinish, explain, ...visible } = job;
     return visible;
   }
 
@@ -77,7 +81,8 @@ export function createJobRunner({ timeoutMs = 30 * 60_000, log }) {
     job.onFinish?.(status);
   }
 
-  function start({ kind, args, cwd, env, meta = {}, scope = null, onFinish }) {
+  // explain(summary) may add a hint to the error of a failed job
+  function start({ kind, args, cwd, env, meta = {}, scope = null, onFinish, explain }) {
     if (job?.status === 'running') throw new HttpError(409, `A ${job.kind} is already running`);
     job = {
       id: randomUUID(),
@@ -92,6 +97,7 @@ export function createJobRunner({ timeoutMs = 30 * 60_000, log }) {
       finishedAt: null,
       tail: [],
       onFinish,
+      explain,
     };
     const current = job;
     log({ level: 'info', event: 'job_started', job_id: current.id, kind });
@@ -144,7 +150,8 @@ export function createJobRunner({ timeoutMs = 30 * 60_000, log }) {
         current.stage = 'Done';
         finish('done');
       } else {
-        finish('failed', errorSummary([...current.tail, redact(buffer).trim()].filter(Boolean), code));
+        const summary = errorSummary([...current.tail, redact(buffer).trim()].filter(Boolean), code);
+        finish('failed', current.explain ? current.explain(summary) : summary);
       }
     };
     child.on('error', (error) => {

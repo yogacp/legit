@@ -1,18 +1,21 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import BranchSwitcher from './BranchSwitcher.svelte';
+  import ApplyPatchDialog from './ApplyPatchDialog.svelte';
+  import BlameDialog from './BlameDialog.svelte';
   import ConflictBanner from './ConflictBanner.svelte';
   import Dialog from './Dialog.svelte';
   import DiffView from './DiffView.svelte';
   import HistoryView from './HistoryView.svelte';
   import Icon from './Icon.svelte';
   import Panel from './Panel.svelte';
+  import RepoSettingsDialog from './RepoSettingsDialog.svelte';
   import SyncBar from './SyncBar.svelte';
   import WorktreeDialog from './WorktreeDialog.svelte';
   import WorktreesView from './WorktreesView.svelte';
   import { errorText, repoApi } from './lib/api.js';
 
-  let { repo, initialMode = 'working', initialDraft = '', onstatus, ontabstate, onunauthorized, onclose, ondoctor, onopentab, onopenwindow, onclosetab } = $props();
+  let { repo, initialMode = 'working', initialDraft = '', onstatus, ontabstate, onunauthorized, onclose, ondoctor, onopentab, onopenwindow, onclosetab, onmenustate } = $props();
 
   const PANELS = [
     ['files', 'Files'],
@@ -47,7 +50,28 @@
     staged: [{ action: 'unstage', label: 'Unstage hunk' }],
   };
 
+  // The desktop menu enables its items from this; only the app shell sends it on
+  $effect(() => {
+    const file = selectedFile?.file;
+    const working = mode === 'working';
+    const picked = working && pickedKeys.length > 0;
+    onmenustate?.({
+      working,
+      operation: Boolean(operation),
+      worktrees: worktrees.length > 1,
+      canOpen: Boolean(openInfo?.enabled),
+      hasRemote: Boolean(openInfo?.remote),
+      commit: commits.length > 0,
+      file: working && (picked || Boolean(file)),
+      tracked: working && Boolean(file) && !file.untracked && !file.conflict,
+      untracked: working && Boolean(file?.untracked),
+      conflict: working && Boolean(file?.conflict),
+      blame: working ? Boolean(file) && !file.untracked : commits.length > 0,
+    });
+  });
+
   const api = $derived(repoApi(repo));
+  const FILE_MANAGER = /Mac/i.test(navigator.userAgent) ? 'Finder' : /Win/i.test(navigator.userAgent) ? 'Explorer' : 'the file manager';
 
   let ready = $state(false);
   let loadError = $state('');
@@ -69,8 +93,17 @@
   let historyView = $state();
   let worktreesView = $state();
   let worktrees = $state([]);
+  let openInfo = $state(null);
+  let repoSettingsOpen = $state(false);
+  let repoSettingsTab = $state('template');
+  let mergeDialog = $state(null);
+  let blameTarget = $state(null);
+  let applyPatchOpen = $state(false);
+  // The text the commit message box starts with (this repository's template mode decides which one)
+  let template = $state('');
   let worktreeDialog = $state(null);
   let branchSwitcher = $state();
+  let syncBar = $state();
   let switchDialog = $state(null);
   let switchMessageField = $state();
   let switchReturnFocus = null;
@@ -98,7 +131,7 @@
   // Keys of the picked Files rows; a file listed as both staged and unstaged counts once, by its path
   let pickedKeys = $state([]);
   const pickedPaths = $derived([...new Set(fileItems.filter((item) => pickedKeys.includes(item.key)).map((item) => item.file.path))]);
-  const canCommit = $derived((pickedPaths.length > 0 || staged.length > 0) && message.trim() !== '' && !busy);
+  const canCommit = $derived((pickedPaths.length > 0 || staged.length > 0) && message.trim() !== '' && message.trim() !== template.trim() && !busy);
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const hints = $derived(mode === 'history' ? HISTORY_HINTS : mode === 'worktrees' ? WORKTREE_HINTS : [...HINTS[panel], ...GLOBAL_HINTS]);
   // The view is offered only once there is a second worktree; a tab left on it keeps it
@@ -166,6 +199,7 @@
       loadError = '';
       onstatus?.(status);
       loadWorktrees();
+      loadOpenInfo();
       cursor.files = Math.min(cursor.files, Math.max(fileItems.length - 1, 0));
       pickedKeys = pickedKeys.filter((key) => fileItems.some((item) => item.key === key));
       cursor.commits = Math.min(cursor.commits, Math.max(commits.length - 1, 0));
@@ -183,6 +217,38 @@
       worktrees = (await api.worktrees()).worktrees;
     } catch {
       worktrees = [];
+    }
+  }
+
+  // The open-in buttons only appear when this server can start programs on the user's computer
+  async function loadOpenInfo() {
+    try {
+      openInfo = await api.openInfo();
+    } catch {
+      openInfo = null;
+    }
+  }
+
+  async function loadTemplate() {
+    try {
+      template = (await api.repoSettings()).commitTemplate.effective;
+    } catch {
+      template = '';
+    }
+  }
+
+  // A template fills an empty box, and replaces the previous template if that is all the box holds
+  function templateSaved(effective) {
+    const previous = template;
+    template = effective;
+    if (message.trim() === '' || message === previous) message = effective;
+  }
+
+  async function openTarget(target, extra) {
+    try {
+      await api.openTarget(target, extra);
+    } catch (error) {
+      say('error', errorText(error));
     }
   }
 
@@ -244,7 +310,7 @@
     const paths = pickedPaths.length > 0 ? pickedPaths : undefined;
     act(async () => {
       await api.commit(message, paths);
-      message = '';
+      message = template;
       pickedKeys = [];
     }, paths ? `Committed ${plural(paths.length, 'file')}` : 'Committed');
   }
@@ -358,6 +424,192 @@
       confirmLabel: 'Drop stash',
       onconfirm: () => act(() => api.stashDrop(item.ref), `Dropped ${item.ref}`),
     };
+  }
+
+  function openRepoSettings(tab = 'template') {
+    repoSettingsTab = tab;
+    repoSettingsOpen = true;
+  }
+
+  // Merge… from the menu: pick any other local or remote branch
+  async function openMergeDialog() {
+    if (operation) return say('error', `Finish or abort the ${operation} first`);
+    let remote = [];
+    try {
+      remote = (await api.remotes()).branches;
+    } catch (error) {
+      say('error', errorText(error));
+    }
+    const options = [
+      ...branches.filter((b) => !b.current).map((b) => ({ name: b.name, hash: b.hash, label: b.name })),
+      ...remote.map((b) => ({ name: b.name, hash: b.hash, label: b.name })),
+    ];
+    if (options.length === 0) return say('error', 'There is no other branch to merge');
+    mergeDialog = { options, value: options[0].name };
+  }
+
+  function submitMerge(event) {
+    event.preventDefault();
+    const { options, value } = mergeDialog;
+    const target = options.find((o) => o.name === value);
+    mergeDialog = null;
+    if (target) act(() => api.commitAction('merge', { hash: target.hash, ref: target.name }), `Merged ${target.name}`);
+  }
+
+  function tagHead() {
+    if (!status?.oid || status.oid === '(initial)') return say('error', 'There is no commit to tag yet');
+    dialog = {
+      type: 'prompt',
+      title: 'Tag the current commit',
+      label: 'Tag name',
+      placeholder: 'v1.0.0',
+      value: '',
+      required: true,
+      submitLabel: 'Create tag',
+      onsubmit: (name) => act(() => api.commitAction('tag', { hash: status.oid, name }), `Tagged ${name}`),
+    };
+  }
+
+  async function archiveHead() {
+    if (!status?.oid || status.oid === '(initial)') return say('error', 'There is no commit to archive yet');
+    try {
+      await api.downloadArchive(status.oid);
+    } catch (error) {
+      say('error', errorText(error));
+    }
+  }
+
+  // Files for the Actions menu: the picked ones, else the selected one; only in the Working copy view
+  function chosenFiles(options = {}) {
+    if (mode !== 'working') return say('error', 'Open Working copy and select a file first');
+    const items = pickedKeys.length > 0 ? fileItems.filter((item) => pickedKeys.includes(item.key)) : selectedFile ? [selectedFile] : [];
+    const files = [...new Map(items.map((item) => [item.file.path, item.file])).values()].filter((file) => (options.tracked ? !file.untracked : options.untracked ? file.untracked : true));
+    if (files.length === 0) return say('error', options.tracked ? 'Select a tracked file first' : options.untracked ? 'Select an untracked file first (a tracked one: stop tracking it first)' : 'Select a file first');
+    return files;
+  }
+
+  function stopTracking() {
+    const files = chosenFiles({ tracked: true });
+    if (!files) return;
+    const paths = files.map((f) => f.path);
+    dialog = {
+      type: 'confirm',
+      title: 'Stop tracking?',
+      text: `${paths.length === 1 ? paths[0] : `${paths.length} files`} stays on disk, but git stops following ${paths.length === 1 ? 'it' : 'them'}: the removal is staged, and the file shows as untracked after you commit it.`,
+      confirmLabel: 'Stop tracking',
+      onconfirm: () => act(() => api.untrack(paths), `Stopped tracking ${plural(paths.length, 'file')}`),
+    };
+  }
+
+  function ignoreFiles() {
+    const files = chosenFiles({ untracked: true });
+    if (!files) return;
+    const paths = files.map((f) => f.path);
+    dialog = {
+      type: 'confirm',
+      title: 'Add to .gitignore?',
+      text: `${paths.length === 1 ? paths[0] : `${paths.length} files`} will be listed in .gitignore, so git stops showing ${paths.length === 1 ? 'it' : 'them'}.`,
+      confirmLabel: 'Ignore',
+      primary: true,
+      onconfirm: () =>
+        act(async () => {
+          for (const path of paths) await api.ignore(path);
+        }, `Ignored ${plural(paths.length, 'file')}`),
+    };
+  }
+
+  function resolveSelected(side) {
+    const file = selectedFile?.file;
+    if (mode !== 'working' || !file?.conflict) return say('error', 'Select a file with a conflict first');
+    act(() => api.resolve(file.path, side), `Kept the ${side === 'ours' ? 'current' : 'incoming'} version of ${file.path}`);
+  }
+
+  function blameFromMenu() {
+    if (mode === 'history') {
+      const target = historyView?.selectedFilePath();
+      return target ? (blameTarget = target) : say('error', 'Select a file in Changed files first');
+    }
+    const files = chosenFiles({ tracked: true });
+    if (files) blameTarget = { path: files[0].path, hash: '' };
+  }
+
+  async function openBlamedCommit(hash) {
+    blameTarget = null;
+    await switchMode('history');
+    historyView?.jumpTo(hash);
+  }
+
+  async function createPatchFromMenu() {
+    if (mode === 'history') return historyView?.createPatch() || say('error', 'Select a commit first');
+    const commit = commits[cursor.commits];
+    if (!commit) return say('error', 'There is no commit yet');
+    try {
+      say('ok', `Downloaded ${await api.downloadPatch(commit.hash)}`);
+    } catch (error) {
+      say('error', errorText(error));
+    }
+  }
+
+  async function resetFromMenu() {
+    await switchMode('history');
+    if (!historyView?.openReset()) say('error', 'Select a commit in History first');
+  }
+
+  // What the desktop menu asks of the repository in this tab
+  export function menuAction(action) {
+    const sync = (body) => syncBar?.startSync(body);
+    const actions = {
+      'view-working': () => switchMode('working'),
+      'view-history': () => switchMode('history'),
+      'view-worktrees': () => showWorktrees && switchMode('worktrees'),
+      'repo-settings': () => openRepoSettings(),
+      'add-remote': () => openRepoSettings('remotes'),
+      'add-submodule': () => openRepoSettings('submodules'),
+      'add-subtree': () => openRepoSettings('subtrees'),
+      'git-lfs': () => openRepoSettings('lfs'),
+      'git-flow': () => openRepoSettings('gitflow'),
+      refresh: () => refreshAll(),
+      commit: async () => {
+        if (mode !== 'working') await switchMode('working');
+        messageField?.focus();
+      },
+      stash: () => stashPush(),
+      push: () => sync({ action: 'push' }),
+      pull: () => sync({ action: 'pull' }),
+      fetch: () => sync({ action: 'fetch' }),
+      checkout: () => !switchBlocked && branchSwitcher?.openMenu(),
+      branch: () => createBranch(''),
+      merge: () => openMergeDialog(),
+      tag: () => tagHead(),
+      archive: () => archiveHead(),
+      rebase: async () => {
+        await switchMode('history');
+        say('ok', 'Choose a commit, then “Rebase children … interactively…” in its menu');
+      },
+      'view-remote': () => openTarget('remote'),
+      'pull-request': () => openTarget('pull-request'),
+      'show-folder': () => openTarget('folder'),
+      'open-terminal': () => openTarget('terminal'),
+      'create-patch': () => createPatchFromMenu(),
+      blame: () => blameFromMenu(),
+      'apply-patch': () => (applyPatchOpen = true),
+      stage: () => {
+        const files = chosenFiles();
+        if (files) act(() => api.stage(files.map((f) => f.path)));
+      },
+      unstage: () => {
+        const files = chosenFiles();
+        if (files) act(() => api.unstage(files.map((f) => f.path)));
+      },
+      untrack: () => stopTracking(),
+      ignore: () => ignoreFiles(),
+      reset: () => resetFromMenu(),
+      continue: () => (operation ? onOperation('continue') : say('error', 'No merge, rebase, cherry-pick or revert is in progress')),
+      abort: () => (operation ? onOperation('abort') : say('error', 'No merge, rebase, cherry-pick or revert is in progress')),
+      'resolve-ours': () => resolveSelected('ours'),
+      'resolve-theirs': () => resolveSelected('theirs'),
+    };
+    actions[action]?.();
   }
 
   export async function focusPanel(id) {
@@ -474,6 +726,8 @@
 
   onMount(async () => {
     await refresh();
+    await loadTemplate();
+    if (message.trim() === '') message = template;
     ready = true;
     await tick();
     // Someone working the tab bar with the keyboard keeps their place there
@@ -516,8 +770,34 @@
           oncreate={createBranch}
           onworktree={() => openWorktreeDialog()}
         />
+        <button class="icon-btn" type="button" onclick={() => openRepoSettings()} aria-label="Repository settings" title="Repository settings">
+          <Icon name="gear" />
+        </button>
+        <button class="icon-btn" type="button" onclick={() => (applyPatchOpen = true)} aria-label="Apply a patch" title="Apply a patch">
+          <Icon name="file-arrow-down" />
+        </button>
+        {#if openInfo?.enabled}
+          <div class="open-tools" role="group" aria-label="Open this repository">
+            <button
+              class="icon-btn"
+              type="button"
+              disabled={!openInfo.remote}
+              onclick={() => openTarget('remote')}
+              aria-label="View remote in the browser"
+              title={openInfo.remote ? `View remote: ${openInfo.remote.url}` : 'This repository has no remote with a web page'}
+            >
+              <Icon name="globe-simple" />
+            </button>
+            <button class="icon-btn" type="button" onclick={() => openTarget('folder')} aria-label="Show in {FILE_MANAGER}" title="Show in {FILE_MANAGER}">
+              <Icon name="folder-open" />
+            </button>
+            <button class="icon-btn" type="button" onclick={() => openTarget('terminal')} aria-label="Open in Terminal" title="Open in Terminal">
+              <Icon name="terminal-window" />
+            </button>
+          </div>
+        {/if}
       </div>
-      <SyncBar repoApi={api} {status} onchanged={refreshAll} onnotice={say} {onunauthorized} />
+      <SyncBar bind:this={syncBar} repoApi={api} {status} onchanged={refreshAll} onnotice={say} {onunauthorized} />
     </div>
 
     {#if operation}
@@ -534,6 +814,10 @@
         onnotice={say}
         onswitch={(target) => switchBranch(target)}
         onworktree={(commit) => openWorktreeDialog({ hash: commit.hash, label: commit.hash.slice(0, 7) })}
+        onpush={(body) => syncBar?.startSync(body)}
+        onblame={(target) => (blameTarget = target)}
+        {openInfo}
+        onopen={openTarget}
         {onunauthorized}
       />
     {:else if mode === 'worktrees'}
@@ -697,7 +981,11 @@
           hunkActions={HUNK_ACTIONS[diff.area] ?? []}
           onhunk={onHunk}
           {busy}
-        />
+        >
+          {#snippet actions()}
+            <button class="btn small" type="button" disabled={!diff.path || diff.area === 'untracked' || selectedFile?.file.untracked} onclick={() => (blameTarget = { path: diff.path, hash: '' })}>Blame</button>
+          {/snippet}
+        </DiffView>
         <form class="commit" onsubmit={(e) => (e.preventDefault(), commit())}>
           <label class="field-label" for="commit-message">Commit message</label>
           <textarea
@@ -769,6 +1057,51 @@
         </div>
       </form>
     {/if}
+  </Dialog>
+{/if}
+
+{#if repoSettingsOpen}
+  <RepoSettingsDialog
+    {repo}
+    repoApi={api}
+    {openInfo}
+    initialTab={repoSettingsTab}
+    onclose={() => (repoSettingsOpen = false)}
+    ontemplate={templateSaved}
+    onremotes={refreshAll}
+    {onunauthorized}
+  />
+{/if}
+
+{#if applyPatchOpen}
+  <ApplyPatchDialog
+    repoApi={api}
+    onclose={() => (applyPatchOpen = false)}
+    onapplied={(message) => {
+      applyPatchOpen = false;
+      say('ok', message);
+      refreshAll();
+    }}
+  />
+{/if}
+
+{#if blameTarget}
+  <BlameDialog repoApi={api} target={blameTarget} onclose={() => (blameTarget = null)} onopen={openBlamedCommit} />
+{/if}
+
+{#if mergeDialog}
+  <Dialog title="Merge into {status?.branch ?? 'the current branch'}" onclose={() => (mergeDialog = null)}>
+    <form onsubmit={submitMerge}>
+      <label class="field-label" for="merge-branch">Branch to merge</label>
+      <select id="merge-branch" class="field merge-select" bind:value={mergeDialog.value}>
+        {#each mergeDialog.options as option (option.name)}<option value={option.name}>{option.label}</option>{/each}
+      </select>
+      <p class="dialog-text merge-help">Git creates a merge commit, or fast-forwards when possible. Conflicts stop the merge so you can resolve them.</p>
+      <div class="dialog-actions">
+        <button class="btn" type="button" onclick={() => (mergeDialog = null)}>Cancel</button>
+        <button class="btn primary" type="submit">Merge</button>
+      </div>
+    </form>
   </Dialog>
 {/if}
 
@@ -888,6 +1221,10 @@
   .mode-btn:hover {
     color: var(--ink);
   }
+  .open-tools {
+    display: inline-flex;
+    gap: 2px;
+  }
   .mode-count {
     margin-left: 2px;
     color: var(--muted);
@@ -931,6 +1268,14 @@
     gap: 8px;
     padding: 12px 16px 16px;
     border-top: 1px solid var(--hairline);
+  }
+  .merge-select {
+    margin: 6px 0 12px;
+  }
+  .merge-help {
+    margin-bottom: 16px;
+    color: var(--muted);
+    font-size: 13px;
   }
   .prompt-field {
     margin: 6px 0 20px;

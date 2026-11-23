@@ -10,8 +10,12 @@
   import TabBar from './TabBar.svelte';
   import Workspace from './Workspace.svelte';
   import { api, errorText, initToken, openRepoWindow } from './lib/api.js';
-  import { closeTab, openTab, parseRecent, parseTabs, pushRecent, repoLabel, tabAt, updateTab } from './lib/tabs.js';
-  import { cycleTheme, theme } from './lib/theme.svelte.js';
+  import { droppedFolder } from './lib/drop.js';
+  import { cleanMenuState, sendMenuState } from './lib/desktop.js';
+  import { APP_ACTIONS, isMenuAction, RECENT_ACTIONS, REPO_ACTIONS, TOGGLES } from './lib/menu.js';
+  import { closeTab, openTab, parseRecent, parseTabs, neighbourTab, pushRecent, repoLabel, tabAt, updateTab } from './lib/tabs.js';
+  import { cycleTheme, setTheme, theme } from './lib/theme.svelte.js';
+  import { togglePref, viewPrefs } from './lib/view-prefs.svelte.js';
 
   // A link that still carries the token (npm start, or "open in a new window") starts with a fresh set of tabs;
   // sessionStorage copied from the opening window would otherwise bring its tabs along
@@ -75,18 +79,42 @@
   let tabState = $state({ tabs: [], active: readRepo() });
   let recent = $state([]);
   let picker = $state(null);
+  let pickerStart = $state('list');
   let settingsOpen = $state(readSettings());
+  // The part of Settings to scroll to when a menu item or dialog opened it for one thing, such as the SSH keys
+  let settingsSection = $state(null);
   let pickerReturnFocus = null;
   let repoStatus = $state(null);
   let dialog = $state(null);
   let repoView = $state();
   let workspace = $state();
+  let repoMenu = $state({});
+  let sentMenu = '';
+  let dragOver = $state(false);
+  let dropNote = $state('');
 
   const repo = $derived(tabState.active);
   const activeTab = $derived(tabState.tabs.find((t) => t.repo === repo));
   const rootName = $derived(meta?.root ? meta.root.split(/[\\/]/).filter(Boolean).pop() ?? meta.root : '');
   const tabsKey = $derived(meta?.rootPath ? `legit-tabs:${meta.rootPath}` : null);
   const recentKey = $derived(meta?.rootPath ? `legit-recent:${meta.rootPath}` : null);
+
+  // What the desktop menu needs to know: which items apply, and the recent repositories it lists
+  const menuState = $derived(
+    cleanMenuState({
+      repoOpen: Boolean(repo) && !settingsOpen && !metaError,
+      tabs: tabState.tabs.length,
+      recent,
+      ...(repo && !settingsOpen ? repoMenu : {}),
+    }),
+  );
+
+  $effect(() => {
+    const text = JSON.stringify(menuState);
+    if (text === sentMenu) return;
+    sentMenu = text;
+    sendMenuState(menuState);
+  });
 
   function readSettings() {
     return new URL(window.location.href).searchParams.has('settings');
@@ -146,14 +174,17 @@
     syncUrl();
   }
 
-  function openSettings() {
-    if (!meta || settingsOpen) return;
+  function openSettings(section = null) {
+    if (!meta) return;
+    settingsSection = section;
+    if (settingsOpen) return;
     settingsOpen = true;
     syncUrl();
   }
 
   function closeSettings() {
     settingsOpen = false;
+    settingsSection = null;
     syncUrl();
   }
 
@@ -163,8 +194,9 @@
     tabState = updateTab(tabState, name, state);
   }
 
-  function openPicker(target) {
+  function openPicker(target, start = 'list') {
     if (!meta?.root) return;
+    pickerStart = start;
     pickerReturnFocus = document.activeElement;
     recent = parseRecent(readStored(localStorage, recentKey));
     picker = target;
@@ -205,6 +237,7 @@
     if (!repo || !recentKey) return;
     const next = pushRecent(parseRecent(readStored(localStorage, recentKey)), repo);
     writeStored(localStorage, recentKey, JSON.stringify(next));
+    recent = next;
   });
 
   async function refresh() {
@@ -254,11 +287,77 @@
     else document.title = meta && !meta.root ? 'Choose workspace · Legit' : 'Repositories · Legit';
   });
 
+  const firstRun = $derived(Boolean(meta) && !meta.root);
+
+  // The desktop app reports a dropped folder with its path; a browser never tells a page where a dropped folder is
+  async function onFolderDrop(event) {
+    dragOver = false;
+    if (!firstRun) return;
+    const dropped = droppedFolder(event.detail);
+    if (!dropped) return;
+    dropNote = '';
+    try {
+      await chooseWorkspace(dropped.path);
+    } catch (error) {
+      dropNote = errorText(error);
+    }
+  }
+
+  function onBrowserDrop(event) {
+    event.preventDefault();
+    dragOver = false;
+    dropNote = 'A browser does not tell Legit where a dropped folder is. Use Scan a directory instead.';
+  }
+
+  // The desktop app's menu bar sends one of the fixed action names; anything else is ignored
+  function onMenuAction(event) {
+    const action = event.detail;
+    if (!isMenuAction(action) || dialog || document.querySelector('dialog[open]')) return;
+    if (APP_ACTIONS.has(action)) {
+      if (action === 'new') openPicker('tab', 'clone');
+      else if (action === 'open') openPicker('tab');
+      else if (action === 'close-tab' && repo && !settingsOpen) closeRepoTab(repo);
+      else if (action === 'show-repositories') navigate(null);
+      else if (action === 'clear-recent') clearRecent();
+      else if (action === 'show-hosted') openPicker('tab', 'hosted');
+      else if (action === 'ssh-keys') openSettings('ssh');
+      else if (RECENT_ACTIONS.includes(action)) {
+        // The name comes from the list this page sent, so a stale click cannot open something else
+        const name = menuState.recent[RECENT_ACTIONS.indexOf(action)];
+        if (name) navigate(name);
+      }
+      else if (action === 'prev-tab' || action === 'next-tab') {
+        const target = neighbourTab(tabState, action === 'next-tab' ? 1 : -1);
+        if (target) navigate(target);
+      } else if (action === 'move-tab' && repo && !settingsOpen) {
+        // The tab leaves this window only once the new one is open
+        if (openRepoWindow(repo)) closeRepoTab(repo);
+        else dialog = null;
+      } else if (action === 'help') dialog = 'help';
+      else if (Object.hasOwn(TOGGLES, action)) togglePref(TOGGLES[action]);
+      else if (action.startsWith('theme-')) setTheme(action.slice('theme-'.length));
+    } else if (REPO_ACTIONS.has(action) && repo && !settingsOpen) {
+      repoView?.menuAction(action);
+    }
+  }
+
   // The desktop app's menu (Legit › Settings… / File › Settings…) sends this; the page gets no other way in
   onMount(() => {
     const open = () => openSettings();
+    const over = () => (dragOver = firstRun);
+    const leave = () => (dragOver = false);
     window.addEventListener('legit:open-settings', open);
-    return () => window.removeEventListener('legit:open-settings', open);
+    window.addEventListener('legit:menu', onMenuAction);
+    window.addEventListener('legit:drop', onFolderDrop);
+    window.addEventListener('legit:drag-enter', over);
+    window.addEventListener('legit:drag-leave', leave);
+    return () => {
+      window.removeEventListener('legit:open-settings', open);
+      window.removeEventListener('legit:menu', onMenuAction);
+      window.removeEventListener('legit:drop', onFolderDrop);
+      window.removeEventListener('legit:drag-enter', over);
+      window.removeEventListener('legit:drag-leave', leave);
+    };
   });
 
   onMount(async () => {
@@ -348,7 +447,7 @@
     </header>
 
     <div class="tabs-row">
-      {#if meta?.root && !metaError}
+      {#if meta?.root && !metaError && viewPrefs.tabBar}
         <TabBar
           tabs={tabState.tabs}
           active={settingsOpen ? null : repo}
@@ -367,7 +466,7 @@
         <p role="alert">{metaError}</p>
       </main>
     {:else if meta && settingsOpen}
-      <SettingsPage {meta} onclose={closeSettings} onchangeworkspace={() => (dialog = 'workspace')} onshortcuts={() => (dialog = 'help')} />
+      <SettingsPage {meta} section={settingsSection} onclose={closeSettings} onchangeworkspace={() => (dialog = 'workspace')} onshortcuts={() => (dialog = 'help')} />
     {:else if meta && !meta.root}
       <main class="first-run" id="main">
         <h1>Choose your workspace folder</h1>
@@ -375,7 +474,19 @@
           Legit lists the git repositories inside this folder and clones new ones into it. Pick the folder where you keep your projects; you can
           change it later.
         </p>
-        <FolderPicker onchoose={chooseWorkspace} onunauthorized={() => (unauthorized = true)} />
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+          class="dropzone"
+          class:over={dragOver}
+          ondragover={(e) => (e.preventDefault(), (dragOver = true))}
+          ondragleave={() => (dragOver = false)}
+          ondrop={onBrowserDrop}
+        >
+          <span class="drop-icon" aria-hidden="true"><Icon name="folder-open" size={40} /></span>
+          <p class="drop-text">Drag and drop a folder or</p>
+          <button class="btn" type="button" onclick={() => (dialog = 'workspace')}>Scan a directory</button>
+        </div>
+        {#if dropNote}<p class="drop-note" role="alert">{dropNote}</p>{/if}
       </main>
     {:else if meta}
       {#if repo}
@@ -393,6 +504,7 @@
             onopentab={navigate}
             onopenwindow={(name) => (openRepoWindow(name) ? null : BLOCKED)}
             onclosetab={closeRepoTab}
+            onmenustate={(state) => (repoMenu = state)}
           />
         {/key}
       {:else}
@@ -425,9 +537,9 @@
     <div class="dialog-actions"><button class="btn" type="button" onclick={() => (dialog = null)}>Close</button></div>
   </Dialog>
 {:else if dialog === 'doctor'}
-  <DoctorDialog {repo} onclose={() => (dialog = null)} onunauthorized={() => (unauthorized = true)} />
+  <DoctorDialog {repo} onsshkeys={() => ((dialog = null), openSettings('ssh'))} onclose={() => (dialog = null)} onunauthorized={() => (unauthorized = true)} />
 {:else if dialog === 'workspace'}
-  <Dialog title="Change workspace folder" onclose={() => (dialog = null)} xl>
+  <Dialog title={firstRun ? 'Choose your workspace folder' : 'Change workspace folder'} onclose={() => (dialog = null)} xl>
     <FolderPicker
       start={meta?.rootPath}
       current={meta?.rootPath}
@@ -441,6 +553,7 @@
 {#if picker}
   <RepoPicker
     target={picker}
+    startOn={pickerStart}
     openRepos={tabState.tabs.map((t) => t.repo)}
     {recent}
     {rootName}
@@ -575,6 +688,38 @@
     margin: 0 auto;
     padding: 40px 16px 24px;
     overflow-y: auto;
+  }
+  .dropzone {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px 16px;
+    margin-top: 24px;
+    padding: 48px 24px;
+    border: 1.5px dashed var(--hairline-strong);
+    border-radius: var(--r-lg);
+    color: var(--muted);
+    transition:
+      border-color var(--ease),
+      background-color var(--ease);
+  }
+  .dropzone.over {
+    border-color: var(--ink);
+    background: var(--canvas-soft);
+  }
+  .drop-icon {
+    display: inline-flex;
+    color: var(--hairline-strong);
+  }
+  .drop-text {
+    color: var(--muted);
+    font-size: 16px;
+  }
+  .drop-note {
+    margin-top: 12px;
+    color: var(--error-text);
+    font-size: 13px;
   }
   .first-run h1 {
     margin-bottom: 8px;

@@ -4,7 +4,7 @@
   import Icon from './Icon.svelte';
   import { api, errorText } from './lib/api.js';
 
-  let { repo = null, onclose, onunauthorized } = $props();
+  let { repo = null, onclose, onunauthorized, onsshkeys = undefined } = $props();
 
   const STATUS = {
     ok: { icon: 'check-circle', label: 'OK' },
@@ -67,6 +67,9 @@
                 <p class="title">{check.title} <span class="state">{STATUS[check.status].label}</span></p>
                 <p class="detail">{check.detail}</p>
                 {#if check.fix && check.status !== 'ok'}<p class="fix"><code>{check.fix}</code></p>{/if}
+                {#if check.id === 'ssh' && check.status !== 'ok' && onsshkeys}
+                  <p class="fix"><button class="btn small" type="button" onclick={onsshkeys}>Create an SSH key…</button></p>
+                {/if}
               </div>
             </li>
           {/each}

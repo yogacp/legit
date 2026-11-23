@@ -22,6 +22,17 @@ describe('errorSummary', () => {
     expect(errorSummary(['something odd'], 1)).toBe('something odd');
     expect(errorSummary([], 2)).toBe('git exited with code 2');
   });
+
+  it('keeps the reason ssh gives before the generic "Could not read from remote repository"', () => {
+    const lines = ['Cloning into x...', 'Host key verification failed.', 'fatal: Could not read from remote repository.', 'Please make sure you have the correct access rights'];
+    expect(errorSummary(lines, 128)).toBe('Host key verification failed. fatal: Could not read from remote repository.');
+    expect(errorSummary(['u@h: Permission denied (publickey).', 'fatal: Could not read from remote repository.'], 128)).toBe(
+      'u@h: Permission denied (publickey). fatal: Could not read from remote repository.',
+    );
+    expect(errorSummary(['Cloning into x...', 'fatal: Could not read from remote repository.'], 128)).toBe('fatal: Could not read from remote repository.');
+    expect(errorSummary(['remote: Counting', 'fatal: Could not read from remote repository.'], 128)).toBe('fatal: Could not read from remote repository.');
+    expect(errorSummary(['fatal: Could not read from remote repository.'], 128)).toBe('fatal: Could not read from remote repository.');
+  });
 });
 import { parseCommitMeta, parseHistory, parseNameStatus, parseRef, parseRemoteBranches, parseTags } from '../server/parse.js';
 import { hunkPatch, publicHunks, splitHunks } from '../server/patch.js';

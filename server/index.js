@@ -61,6 +61,8 @@ const server = createApp({
   cloneProtocols: config.cloneProtocols,
   cloneTimeoutMs: config.cloneTimeoutMs,
   dataDir: DATA_DIR,
+  canOpen: ['127.0.0.1', '::1', 'localhost'].includes(config.host),
+  hostedEnabled: process.env.LEGIT_EXIT_WITH_STDIN === '1',
 });
 
 server.on('error', async (error) => {
@@ -101,5 +103,16 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, shutdown);
 if (process.env.LEGIT_EXIT_WITH_STDIN === '1') {
   process.stdin.on('end', shutdown);
   process.stdin.on('close', shutdown);
+  // Connected hosted accounts arrive here as one JSON message per line, only from the app that started this server
+  let pending = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => {
+    pending += chunk;
+    for (let newline = pending.indexOf('\n'); newline >= 0; newline = pending.indexOf('\n')) {
+      server.hosted.accept(pending.slice(0, newline).trim());
+      pending = pending.slice(newline + 1);
+    }
+    if (pending.length > 65_536) pending = '';
+  });
   process.stdin.resume();
 }

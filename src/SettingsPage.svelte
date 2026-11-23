@@ -2,9 +2,10 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { api, errorText } from './lib/api.js';
+  import SshKeysSection from './SshKeysSection.svelte';
   import { setTheme, theme } from './lib/theme.svelte.js';
 
-  let { meta, onclose, onchangeworkspace, onshortcuts } = $props();
+  let { meta, section = null, onclose, onchangeworkspace, onshortcuts } = $props();
 
   const THEMES = [
     ['system', 'System'],
@@ -13,6 +14,9 @@
   ];
 
   let heading = $state();
+  let template = $state('');
+  let templateSaved = $state('');
+  let templateStatus = $state('');
   let agentLogs = $state(null);
   let agentError = $state('');
   let agentBusy = $state(false);
@@ -40,6 +44,24 @@
     if (agentLogs?.indexing) poll = setTimeout(() => loadAgentLogs(), 1000);
   }
 
+  async function loadTemplate() {
+    try {
+      template = templateSaved = (await api.settings()).commitTemplate;
+    } catch (error) {
+      templateStatus = errorText(error);
+    }
+  }
+
+  async function saveTemplate(event) {
+    event.preventDefault();
+    try {
+      template = templateSaved = (await api.setSettings({ commitTemplate: template })).commitTemplate;
+      templateStatus = 'Saved.';
+    } catch (error) {
+      templateStatus = errorText(error);
+    }
+  }
+
   async function setAgentLogs(enabled) {
     agentBusy = true;
     await loadAgentLogs(() => api.setAgentLogs(enabled));
@@ -52,9 +74,17 @@
     onclose();
   }
 
+  let sshHeading = $state();
+
+  // Opened from the SSH Keys menu item or the Doctor: go straight to that part
+  $effect(() => {
+    if (section === 'ssh') sshHeading?.focus();
+  });
+
   onMount(() => {
     heading?.focus();
     loadAgentLogs();
+    loadTemplate();
     return () => clearTimeout(poll);
   });
 </script>
@@ -109,6 +139,25 @@
     </div>
   </section>
 
+  <section aria-labelledby="settings-commit">
+    <h2 id="settings-commit">Commit</h2>
+    <form onsubmit={saveTemplate}>
+      <div class="label wide">
+        <p class="name"><label for="commit-template">Default commit template</label></p>
+        <p class="help" id="commit-template-help">
+          Fills the commit message box when it is empty, in every repository that uses the default. A repository can use its own template or none:
+          open its settings with the gear next to the branch button. Lines are committed as written.
+        </p>
+      </div>
+      <textarea id="commit-template" class="field template" rows="5" maxlength="20000" bind:value={template} spellcheck="false" aria-describedby="commit-template-help"
+        oninput={() => (templateStatus = '')}></textarea>
+      <div class="template-actions">
+        <button class="btn" type="submit" disabled={template === templateSaved}>Save template</button>
+        <p class="status" role="status" class:error={templateStatus !== '' && templateStatus !== 'Saved.'}>{templateStatus}</p>
+      </div>
+    </form>
+  </section>
+
   <section aria-labelledby="settings-ai">
     <h2 id="settings-ai">AI models</h2>
     <div class="row">
@@ -143,6 +192,11 @@
         </p>
       </div>
     </div>
+  </section>
+
+  <section aria-labelledby="settings-ssh">
+    <h2 id="settings-ssh" tabindex="-1" bind:this={sshHeading}>SSH keys</h2>
+    <SshKeysSection />
   </section>
 
   <section aria-labelledby="settings-keys">
@@ -196,6 +250,9 @@
     line-height: 1.25;
     outline: none;
   }
+  h2:focus {
+    outline: none;
+  }
   section {
     padding: 20px 0;
     border-top: 1px solid var(--hairline);
@@ -245,6 +302,22 @@
     width: 18px;
     height: 18px;
     accent-color: var(--primary);
+  }
+  .template {
+    margin-top: 12px;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-variant-ligatures: none;
+  }
+  .template-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin-top: 12px;
+  }
+  .template-actions .status {
+    margin: 0;
   }
   .status {
     margin: 8px 0 16px;
