@@ -38,7 +38,7 @@ function pathList(body) {
   return paths.map(safePath);
 }
 
-export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh'], workspace = null, agentLogs = null, hook = null, opener = null, canOpen = false, settings = null } = {}) {
+export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh'], workspace = null, agentLogs = null, hook = null, opener = null, canOpen = false, settings = null, hosted = null, askpass = null, log = () => {} } = {}) {
   const run = (args, options) => git(repo, args, options);
   const out = async (args, options) => (await run(args, options)).stdout;
 
@@ -149,7 +149,7 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     return historyOrder(resolved);
   }
 
-  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, commitList, parentsOf, baseOf, switchBranch, runner, protocols, workspace, agentLogs, hook, opener, canOpen, settings };
+  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, commitList, parentsOf, baseOf, switchBranch, runner, protocols, workspace, agentLogs, hook, opener, canOpen, settings, hosted, askpass, log };
 
   return {
     'GET /api/status': async () => {

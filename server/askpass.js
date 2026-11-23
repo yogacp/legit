@@ -23,17 +23,21 @@ const PER_KIND = 2;
 const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 
 // Answers git's questions with the token of one account, and only for the host that account belongs to
-export function gitPolicy({ hosted, authority, accountId }) {
-  const answered = { Username: 0, Password: 0 };
-  const wanted = authority.toLowerCase();
+// targets: the hosts (with the account of each) the job may sign in to; one host is the usual case
+export function gitPolicy({ hosted, authority, accountId, targets = [{ authority, accountId }] }) {
+  const accounts = new Map(targets.map((t) => [t.authority.toLowerCase(), t.accountId]));
+  const answered = new Map();
   return (prompt) => {
     const match = PROMPT.exec(prompt);
     if (!match) return { refuse: 'prompt' };
-    if (match[2].toLowerCase() !== wanted) return { refuse: 'host', host: match[2] };
-    if (answered[match[1]] >= PER_KIND) return { refuse: 'limit' };
-    const credential = hosted.credential(accountId);
+    const host = match[2].toLowerCase();
+    const id = accounts.get(host);
+    if (id === undefined) return { refuse: 'host', host: match[2] };
+    const key = `${host} ${match[1]}`;
+    if ((answered.get(key) ?? 0) >= PER_KIND) return { refuse: 'limit' };
+    const credential = hosted.credential(id);
     if (!credential) return { refuse: 'account' };
-    answered[match[1]] += 1;
+    answered.set(key, (answered.get(key) ?? 0) + 1);
     return { value: match[1] === 'Username' ? USERNAMES[credential.kind] : credential.token };
   };
 }
