@@ -25,6 +25,7 @@ describe.skipIf(process.platform === 'win32')('askpass broker', () => {
   let logs;
   const make = (options) => {
     logs = [];
+    askpass?.close();
     askpass = createAskpass({ log: (entry) => logs.push(entry), ...options });
     return askpass;
   };

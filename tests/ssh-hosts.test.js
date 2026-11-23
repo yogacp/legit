@@ -4,7 +4,14 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { sshHostRoutes, verifyAgainstGithub } from '../server/ssh-hosts.js';
 import { makeRoot, startServer } from './helpers.js';
-import { makeHome, SSHD, startSshd } from './helpers-sshd.js';
+import { makeHome as newHome, SSHD, startSshd } from './helpers-sshd.js';
+
+const homes = [];
+const makeHome = () => {
+  const home = newHome();
+  homes.push(home);
+  return home;
+};
 
 const fingerprintOf = (file) => execFileSync('ssh-keygen', ['-lf', file], { encoding: 'utf8' }).split(' ')[1];
 const publicKeyOf = (file) => readFileSync(`${file}.pub`, 'utf8').trim().split(' ');
@@ -19,6 +26,7 @@ describe.skipIf(!SSHD)('trusting a host (needs a local sshd)', () => {
     sshd = await startSshd();
   });
   afterAll(() => {
+    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
     sshd?.stop();
     if (sshd?.dir) rmSync(sshd.dir, { recursive: true, force: true });
   });
