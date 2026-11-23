@@ -72,10 +72,12 @@ export function sshKeysRoutes({ home, canOpen = false, opener = null, hosted = n
   }
 
   // The agent Legit's own environment points to; Legit never starts one. Fingerprints only, from ssh-add -l.
+  // OpenSSH for Windows reaches its agent through a default named pipe, so there SSH_AUTH_SOCK is not needed
+  const toolEnv = ({ agent = true } = {}) => ({ HOME: home, ...(platform === 'win32' ? { USERPROFILE: home } : {}), ...(agent && process.env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK } : {}) });
+
   async function agentState() {
-    const sock = process.env.SSH_AUTH_SOCK;
-    if (!sock) return { available: false, fingerprints: new Set() };
-    const listed = await runSsh('ssh-add', ['-l'], { env: { HOME: home, SSH_AUTH_SOCK: sock } }).catch(() => ({ code: 2, stdout: '' }));
+    if (platform !== 'win32' && !process.env.SSH_AUTH_SOCK) return { available: false, fingerprints: new Set() };
+    const listed = await runSsh('ssh-add', ['-l'], { env: toolEnv() }).catch(() => ({ code: 2, stdout: '' }));
     if (listed.code !== 0 && listed.code !== 1) return { available: false, fingerprints: new Set() };
     const fingerprints = new Set(listed.stdout.split('\n').map((line) => FINGERPRINT_LINE.exec(line.trim())?.[2]).filter(Boolean));
     return { available: true, fingerprints };
@@ -136,7 +138,7 @@ export function sshKeysRoutes({ home, canOpen = false, opener = null, hosted = n
         mkdirSync(dir, { recursive: true, mode: 0o700 });
 
         const args = ['-q', ...TYPES[type], '-C', comment, '-f', path];
-        let env = { HOME: home };
+        let env = toolEnv({ agent: false });
         if (passphrase === '') {
           args.push('-N', '');
         } else {
@@ -182,10 +184,15 @@ export function sshKeysRoutes({ home, canOpen = false, opener = null, hosted = n
         if (!key) throw new HttpError(404, 'That key was not found in ~/.ssh');
         if (!key.hasPrivate) throw new HttpError(409, `There is no private key file for ${key.name} on this computer`);
         if (!(await agentState()).available) {
-          throw new HttpError(409, 'No ssh-agent is running. Start one (ssh-agent) and open Legit from that session, or run ssh-add in a terminal.');
+          throw new HttpError(
+            409,
+            platform === 'win32'
+              ? 'The OpenSSH Authentication Agent is not running. Start the "OpenSSH Authentication Agent" service, or run ssh-add in a terminal.'
+              : 'No ssh-agent is running. Start one (ssh-agent) and open Legit from that session, or run ssh-add in a terminal.',
+          );
         }
         const path = join(dir, key.name);
-        let env = { HOME: home, SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK };
+        let env = toolEnv();
         // Always through the broker when there is one: a wrong or missing passphrase then fails instead of waiting on a terminal
         if (askpass?.available) {
           grant = await askpass.issue({ purpose: 'ssh-add', answer: agentPolicy(passphrase, path) });
