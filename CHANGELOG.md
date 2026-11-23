@@ -10,9 +10,14 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 - **SSH keys** in Settings (and **Legit › SSH Keys…**): list the public keys in `~/.ssh`, copy one, open the add-a-key page of gitlab.com, github.com or a connected GitLab host, and create an Ed25519 or RSA 4096 key with an optional passphrase. Existing keys are never replaced.
 
 - **Retry fetch, pull and push with a connected account**: when one of them fails to log in and the remote's https host matches a connected GitLab or GitHub account, the failure area offers **Retry with your <host> account**. Only your click uses the token, with the same private-socket mechanism as cloning; your own credential helpers are not used during the retry. A push needs a token with write access.
+- **Retry submodule and subtree jobs with a connected account**: a failed submodule add or update, or subtree add, pull or push, offers the same **Retry with your <host> account** in its tab. A submodule update can also sign in to a nested submodule's host when a connected account belongs to it. A subtree push needs a token with write access.
 - **A clearer SSH clone error**: a failed SSH clone now shows the reason ssh gave (for example "Host key verification failed" or "Permission denied (publickey)") and a hint that points to Settings › SSH keys.
 - **Trust a host** in Settings › SSH keys: scan a host, compare its SHA256 fingerprints with the ones it publishes (checked automatically for github.com), and add the shown keys to `~/.ssh/known_hosts`. Existing entries are never replaced; a changed host key is refused.
 - **Add to ssh-agent** in Settings › SSH keys: see which keys are loaded and load one, with its passphrase, so SSH clones work for keys that have a passphrase. On macOS an optional checkbox also remembers the passphrase in the keychain.
+
+### Fixed
+
+- Fetching several remotes on the same host with the connected account used to fail after the second remote: every remote is its own git process asking for a login, and only two answers were allowed. A host is now allowed as many answers as the git processes that ask there.
 
 ### Changed
 
@@ -21,7 +26,7 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 
 ### Known limitations
 
-- Fetch, pull and push use the connected account only when you press the retry button; submodules and subtrees do not use it. Cloning with an account, the retry button, passphrases for new SSH keys, host trust and Add to ssh-agent are off on Windows. The macOS keychain option has not been verified end to end. Not tested against gitlab.com or github.com with real tokens (clone, fetch, pull or push) or a real SSH clone, nor in the packaged desktop app.
+- Fetch, pull, push, submodules and subtrees use the connected account only when you press the retry button. Cloning with an account, the retry button, passphrases for new SSH keys, host trust and Add to ssh-agent are off on Windows. The macOS keychain option has not been verified end to end. Not tested against gitlab.com or github.com with real tokens (clone, fetch, pull, push, submodule or subtree) or a real SSH clone, nor in the packaged desktop app.
 
 ## [1.2.0] - 2026-11-22
 
