@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { errorText } from './lib/api.js';
+  import AccountRetry from './AccountRetry.svelte';
   import { waitForJob } from './lib/job.js';
 
   let { repoApi, onchanged } = $props();
@@ -19,6 +20,10 @@
   let asking = $state(null);
   let askUrl = $state('');
   let askRef = $state('main');
+  // The request of the last job and how it ended, so a failure on authentication can be repeated with the connected account
+  let last = null;
+  let failed = $state(null);
+  let failedWrite = $state(false);
 
   async function load() {
     try {
@@ -30,15 +35,22 @@
     }
   }
 
-  async function runJob(label, start) {
+  // start(extra) sends the request; extra is added to its body
+  async function runJob(label, start, { write = false, ...extra } = {}) {
     busy = label;
     error = '';
     note = '';
+    failed = null;
+    last = { label, start, write };
     try {
-      await start();
+      await start(extra);
       const job = await waitForJob(repoApi);
       if (job.status === 'done') note = 'Done.';
-      else error = job.error ?? `The job ${job.status}`;
+      else {
+        error = job.error ?? `The job ${job.status}`;
+        failed = job;
+        failedWrite = write;
+      }
     } catch (err) {
       error = errorText(err);
     } finally {
@@ -50,10 +62,11 @@
 
   const add = (event) =>
     (event.preventDefault(),
-    runJob('Adding the subtree…', async () => {
-      await repoApi.subtreeAction('add', { prefix: prefix.trim(), url: url.trim(), ref: ref.trim(), squash });
-      prefix = url = '';
-    }));
+    ((body) =>
+      runJob('Adding the subtree…', async (extra) => {
+        await repoApi.subtreeAction('add', { ...body, ...extra });
+        prefix = url = '';
+      }))({ prefix: prefix.trim(), url: url.trim(), ref: ref.trim(), squash }));
 
   function act(action, tree) {
     if (!tree.url || !tree.ref) {
@@ -62,14 +75,16 @@
       askRef = tree.ref || 'main';
       return;
     }
-    runJob(action === 'pull' ? 'Pulling…' : 'Pushing…', () => repoApi.subtreeAction(action, { prefix: tree.prefix, url: tree.url, ref: tree.ref, squash }));
+    const body = { prefix: tree.prefix, url: tree.url, ref: tree.ref, squash };
+    runJob(action === 'pull' ? 'Pulling…' : 'Pushing…', (extra) => repoApi.subtreeAction(action, { ...body, ...extra }), { write: action === 'push' });
   }
 
   function submitAsk(event) {
     event.preventDefault();
     const { action, prefix: target } = asking;
     asking = null;
-    runJob(action === 'pull' ? 'Pulling…' : 'Pushing…', () => repoApi.subtreeAction(action, { prefix: target, url: askUrl.trim(), ref: askRef.trim(), squash }));
+    const body = { prefix: target, url: askUrl.trim(), ref: askRef.trim(), squash };
+    runJob(action === 'pull' ? 'Pulling…' : 'Pushing…', (extra) => repoApi.subtreeAction(action, { ...body, ...extra }), { write: action === 'push' });
   }
 
   onMount(load);
@@ -134,6 +149,7 @@
   {#if busy}<p class="state" role="status">{busy}</p>{/if}
   {#if note}<p class="ok" role="status">{note}</p>{/if}
   {#if error}<p class="field-error" role="alert">{error}</p>{/if}
+  <AccountRetry job={failed} write={failedWrite} busy={Boolean(busy)} onretry={() => runJob(last.label, last.start, { useAccount: true, write: last.write })} />
 </div>
 
 <style>

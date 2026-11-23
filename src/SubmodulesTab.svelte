@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { errorText } from './lib/api.js';
+  import AccountRetry from './AccountRetry.svelte';
   import { waitForJob } from './lib/job.js';
 
   let { repoApi, onchanged } = $props();
@@ -16,6 +17,9 @@
   let path = $state('');
   let branch = $state('');
   let removing = $state(null);
+  // The request of the last job and how it ended, so a failure on authentication can be repeated with the connected account
+  let last = null;
+  let failed = $state(null);
 
   async function load() {
     try {
@@ -28,15 +32,21 @@
   }
 
   // Cloning runs in the background; this waits for it and shows how it ended
-  async function runJob(label, start) {
+  // start(extra) sends the request; extra is added to its body
+  async function runJob(label, start, extra = {}) {
     busy = label;
     error = '';
     note = '';
+    failed = null;
+    last = { label, start };
     try {
-      await start();
+      await start(extra);
       const job = await waitForJob(repoApi, { onTick: (j) => (busy = j.status === 'running' ? `${label} (${j.progress ?? 'running'})` : label) });
       if (job.status === 'done') note = 'Done.';
-      else error = job.error ?? `The job ${job.status}`;
+      else {
+        error = job.error ?? `The job ${job.status}`;
+        failed = job;
+      }
     } catch (err) {
       error = errorText(err);
     } finally {
@@ -48,10 +58,11 @@
 
   const add = (event) =>
     (event.preventDefault(),
-    runJob('Adding the submodule…', async () => {
-      await repoApi.addSubmodule({ url: url.trim(), path: path.trim(), branch: branch.trim() });
-      url = path = branch = '';
-    }));
+    ((body) =>
+      runJob('Adding the submodule…', async (extra) => {
+        await repoApi.addSubmodule({ ...body, ...extra });
+        url = path = branch = '';
+      }))({ url: url.trim(), path: path.trim(), branch: branch.trim() }));
 
   async function remove() {
     const target = removing;
@@ -87,7 +98,7 @@
             <code class="name">{sub.path}</code>
             <span class="status" class:warn={sub.state !== 'ok'}>{STATE_TEXT[sub.state]}</span>
             <span class="actions">
-              <button class="btn small" type="button" disabled={Boolean(busy)} onclick={() => runJob('Updating…', () => repoApi.updateSubmodules(sub.path))}>Update</button>
+              <button class="btn small" type="button" disabled={Boolean(busy)} onclick={() => runJob('Updating…', (extra) => repoApi.updateSubmodules(sub.path, extra))}>Update</button>
               <button class="btn small" type="button" disabled={Boolean(busy)} onclick={() => (removing = sub.path)} aria-label="Remove {sub.path}">Remove</button>
             </span>
           </div>
@@ -104,7 +115,7 @@
         </li>
       {/each}
     </ul>
-    <button class="btn small" type="button" disabled={Boolean(busy)} onclick={() => runJob('Updating…', () => repoApi.updateSubmodules())}>Update all</button>
+    <button class="btn small" type="button" disabled={Boolean(busy)} onclick={() => runJob('Updating…', (extra) => repoApi.updateSubmodules(undefined, extra))}>Update all</button>
   {/if}
 
   <form class="add" onsubmit={add}>
@@ -127,6 +138,7 @@
   {#if busy}<p class="state" role="status">{busy}</p>{/if}
   {#if note}<p class="ok" role="status">{note}</p>{/if}
   {#if error}<p class="field-error" role="alert">{error}</p>{/if}
+  <AccountRetry job={failed} busy={Boolean(busy)} onretry={() => runJob(last.label, last.start, { useAccount: true })} />
 </div>
 
 <style>
