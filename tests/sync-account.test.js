@@ -354,6 +354,19 @@ describe.skipIf(process.platform === 'win32')('fetch, pull and push with a conne
     expect(leaks(TOKEN, job)).toBe(false);
   });
 
+  it('signs in for every remote of a fetch, also when several of them are on the same host', async () => {
+    const origin = await host();
+    sh(alice, 'remote', 'set-url', 'origin', origin.url);
+    for (const name of ['second', 'third', 'fourth']) sh(alice, 'remote', 'add', name, origin.url);
+    await start();
+    connect(server, origin);
+
+    const job = await run({ action: 'fetch', useAccount: true });
+    expect(job).toMatchObject({ status: 'done', viaAccount: true });
+    expect(helperCalls()).toBe('');
+    expect(leaks(TOKEN, job)).toBe(false);
+  });
+
   it('uses the host of the push address when it differs from the fetch address', async () => {
     const fetchHost = await host();
     const pushHost = await host();
