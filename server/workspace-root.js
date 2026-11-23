@@ -4,10 +4,10 @@ import path from 'node:path';
 import { setEnvValue } from './env-file.js';
 import { HttpError } from './validate.js';
 
-const MAX_ENTRIES = 500;
+export const MAX_ENTRIES = 500;
 const MAX_SHARED = 12;
 const SUGGESTIONS = ['Projects', 'Developer', 'Documents', 'code', 'Code', 'src', 'dev', 'workspace', 'repos', 'git', 'GitHub'];
-const FOLDER_NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,99}$/;
+export const FOLDER_NAME = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,99}$/;
 
 // Operating system areas: never a workspace and never a place to create folders, also below them
 const POSIX_SYSTEM = [
