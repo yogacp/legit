@@ -1,3 +1,5 @@
+import { authHint, withoutCredentialHelpers } from './account-auth.js';
+import { gitPolicy } from './askpass.js';
 import { networkEnv } from './jobs.js';
 import { HttpError, safeBranchName } from './validate.js';
 
@@ -8,7 +10,7 @@ const PULL_MODES = {
 };
 const PROTECTED = new Set(['main', 'master']);
 
-export function syncRoutes({ repo, run, out, currentBranch, runner, protocols }) {
+export function syncRoutes({ repo, run, out, currentBranch, runner, protocols, hosted = null, askpass = null, log = () => {} }) {
   async function remotes() {
     return (await out(['remote'])).split('\n').filter(Boolean);
   }
@@ -50,7 +52,7 @@ export function syncRoutes({ repo, run, out, currentBranch, runner, protocols })
   }
 
   async function argsFor(body) {
-    if (body.action === 'fetch') return { args: ['fetch', '--all', '--prune', '--progress'], meta: {} };
+    if (body.action === 'fetch') return { args: ['fetch', '--all', '--prune', '--progress'], meta: {}, remoteNames: await remotes() };
 
     if (body.action === 'pull') {
       const branch = await requireBranch();
@@ -58,7 +60,8 @@ export function syncRoutes({ repo, run, out, currentBranch, runner, protocols })
       if (!Object.hasOwn(PULL_MODES, mode)) throw new HttpError(400, 'mode must be ff-only, merge or rebase');
       const upstream = await run(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], { ok: [0, 128] });
       if (upstream.code !== 0) throw new HttpError(409, `${branch} has no upstream branch yet. Push it first.`);
-      return { args: ['pull', '--progress', ...PULL_MODES[mode]], meta: { branch, mode } };
+      const upstreamRemote = await config(`branch.${branch}.remote`);
+      return { args: ['pull', '--progress', ...PULL_MODES[mode]], meta: { branch, mode }, remoteNames: upstreamRemote ? [upstreamRemote] : [] };
     }
 
     if (body.action === 'push') {
@@ -81,18 +84,78 @@ export function syncRoutes({ repo, run, out, currentBranch, runner, protocols })
           `refs/heads/${branch}:${target}`,
         ],
         meta: { branch, remote, force },
+        remoteNames: [remote],
       };
     }
 
     throw new HttpError(400, 'action must be fetch, pull or push');
   }
 
+  // The https hosts of the remotes a job talks to, with the connected account each one belongs to (if any).
+  // A push goes to the push address. URLs are only read for their host; a login inside one is never kept.
+  async function httpsTargets(remoteNames, push) {
+    const targets = [];
+    for (const name of remoteNames) {
+      let authority = null;
+      try {
+        const url = (await out(['remote', 'get-url', ...(push ? ['--push'] : []), name])).trim();
+        const parsed = new URL(url);
+        if (parsed.protocol === 'https:') authority = parsed.host.toLowerCase();
+      } catch {
+        authority = null;
+      }
+      if (authority && !targets.some((t) => t.authority === authority)) {
+        targets.push({ authority, accountId: hosted?.accountForCloneHost(authority)?.id ?? null });
+      }
+    }
+    return targets;
+  }
+
   return {
     'POST /api/sync': async ({ body }) => {
       if (!runner) throw new HttpError(500, 'Background jobs are not available');
+      if (body.useAccount !== undefined && typeof body.useAccount !== 'boolean') throw new HttpError(400, 'useAccount must be true or false');
       if (runner.status().status === 'running') throw new HttpError(409, 'Another git job is already running');
-      const { args, meta } = await argsFor(body);
-      return { ...runner.start({ kind: body.action, args, cwd: repo, env: networkEnv(protocols), meta, scope: repo }), here: true };
+      const { args, meta, remoteNames = [] } = await argsFor(body);
+      const kind = body.action;
+
+      const targets = await httpsTargets(remoteNames, kind === 'push');
+      const matching = targets.filter((t) => t.accountId);
+      const canUseAccount = Boolean(askpass?.available && hosted?.available());
+      let env = networkEnv(protocols);
+      let grant = null;
+      if (body.useAccount === true) {
+        if (!canUseAccount) throw new HttpError(409, 'Connected accounts are not available here');
+        if (matching.length === 0) throw new HttpError(409, "No connected account matches the remote's host");
+        grant = await askpass.issue({ purpose: kind, answer: gitPolicy({ hosted, targets: matching }) });
+        env = { ...withoutCredentialHelpers(env), ...grant.env, GIT_ASKPASS: grant.program };
+      }
+      const viaAccount = grant !== null;
+      const host = (matching[0] ?? targets[0])?.authority;
+      const explain = host
+        ? (error) => authHint(error, { host, usedAccount: viaAccount, canConnect: Boolean(hosted?.available()), write: kind === 'push', accountAvailable: canUseAccount && matching.length > 0 })
+        : undefined;
+
+      try {
+        const started = runner.start({
+          kind,
+          args,
+          cwd: repo,
+          env,
+          meta: { ...meta, ...(canUseAccount && matching.length > 0 ? { accountHost: matching[0].authority } : {}), ...(viaAccount ? { viaAccount: true } : {}) },
+          scope: repo,
+          onFinish: () => grant?.revoke(),
+          explain,
+        });
+        if (viaAccount) {
+          grant.attach(started.id);
+          log({ level: 'info', event: 'sync_account_used', job_id: started.id, kind, hosts: matching.map((t) => t.authority) });
+        }
+        return { ...started, here: true };
+      } catch (error) {
+        grant?.revoke();
+        throw error;
+      }
     },
 
     'GET /api/sync/job': async () => {
