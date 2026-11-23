@@ -4,32 +4,7 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
-### Added
-
-- **Clone with a connected account**: a clone over https from the host of a connected GitLab or GitHub account signs in with that account's token (through a private local socket, never a command line, environment variable or file), so private repositories clone without saving a login in git. Failed clones say what to check. The clone form shows when the account is used.
-- **SSH keys** in Settings (and **Legit › SSH Keys…**): list the public keys in `~/.ssh`, copy one, open the add-a-key page of gitlab.com, github.com or a connected GitLab host, and create an Ed25519 or RSA 4096 key with an optional passphrase. Existing keys are never replaced.
-
-- **Retry fetch, pull and push with a connected account**: when one of them fails to log in and the remote's https host matches a connected GitLab or GitHub account, the failure area offers **Retry with your <host> account**. Only your click uses the token, with the same private-socket mechanism as cloning; your own credential helpers are not used during the retry. A push needs a token with write access.
-- **Retry submodule and subtree jobs with a connected account**: a failed submodule add or update, or subtree add, pull or push, offers the same **Retry with your <host> account** in its tab. A submodule update can also sign in to a nested submodule's host when a connected account belongs to it. A subtree push needs a token with write access.
-- **A clearer SSH clone error**: a failed SSH clone now shows the reason ssh gave (for example "Host key verification failed" or "Permission denied (publickey)") and a hint that points to Settings › SSH keys.
-- **Trust a host** in Settings › SSH keys: scan a host, compare its SHA256 fingerprints with the ones it publishes (checked automatically for github.com), and add the shown keys to `~/.ssh/known_hosts`. Existing entries are never replaced; a changed host key is refused.
-- **Windows support code for the sign-in broker, off by default**: a named pipe instead of the private folder and a `.cmd` helper, only active with `LEGIT_WINDOWS_ASKPASS=1`, and `npm run verify:windows`, a script that checks on a Windows computer that git, `ssh-add` and `ssh-keygen` can call the helper (made-up secrets, temporary folder, a summary safe to paste back).
-- **Add to ssh-agent** in Settings › SSH keys: see which keys are loaded and load one, with its passphrase, so SSH clones work for keys that have a passphrase. On macOS an optional checkbox also remembers the passphrase in the keychain.
-
-### Fixed
-
-- Fetching several remotes on the same host with the connected account used to fail after the second remote: every remote is its own git process asking for a login, and only two answers were allowed. A host is now allowed as many answers as the git processes that ask there.
-
-### Changed
-
-- When a fetch, pull or push over https fails to log in, the error now says what to do: connect your account in Remote or save a login in git, or, when an account was used, which token scope to check.
-- Hosted account tokens need the `read_repository` scope (GitLab) or contents access (GitHub) to clone; `read_api` alone only lists repositories.
-
-### Known limitations
-
-- Fetch, pull, push, submodules and subtrees use the connected account only when you press the retry button. Cloning with an account, the retry button, passphrases for new SSH keys, host trust and Add to ssh-agent are off on Windows. The Windows sign-in code is off unless `LEGIT_WINDOWS_ASKPASS=1` and has not been verified on Windows (run `npm run verify:windows` there). The macOS keychain option has not been verified end to end. Not tested against gitlab.com or github.com with real tokens (clone, fetch, pull, push, submodule or subtree) or a real SSH clone, nor in the packaged desktop app.
-
-## [1.2.0] - 2026-11-22
+## [1.2.0] - 2026-11-23
 
 ### Added
 
@@ -53,11 +28,21 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 - **Git LFS** tab: set up LFS for a repository and track or untrack patterns (needs git-lfs installed).
 - **Git flow** tab: set up the branching model (compatible with the git-flow AVH settings) and start and finish features, releases and hotfixes.
 - A real **menu bar** in the desktop app (File, Edit, View, Repository, Actions, Window, Help) whose items follow what you are doing and are greyed out when they do not apply, with Open Recent.
+- **Clone with a connected account**: a clone over https from the host of a connected GitLab or GitHub account signs in with that account's token (through a private local socket, never a command line, environment variable or file), so private repositories clone without saving a login in git. Failed clones say what to check. The clone form shows when the account is used.
+- **SSH keys** in Settings (and **Legit › SSH Keys…**): list the public keys in `~/.ssh`, copy one, open the add-a-key page of gitlab.com, github.com or a connected GitLab host, and create an Ed25519 or RSA 4096 key with an optional passphrase. Existing keys are never replaced.
+- **Retry fetch, pull and push with a connected account**: when one of them fails to log in and the remote's https host matches a connected GitLab or GitHub account, the failure area offers **Retry with your <host> account**. Only your click uses the token, with the same private-socket mechanism as cloning; your own credential helpers are not used during the retry. A push needs a token with write access.
+- **Retry submodule and subtree jobs with a connected account**: a failed submodule add or update, or subtree add, pull or push, offers the same **Retry with your <host> account** in its tab. A submodule update can also sign in to a nested submodule's host when a connected account belongs to it. A subtree push needs a token with write access.
+- **A clearer SSH clone error**: a failed SSH clone now shows the reason ssh gave (for example "Host key verification failed" or "Permission denied (publickey)") and a hint that points to Settings › SSH keys.
+- **Trust a host** in Settings › SSH keys: scan a host, compare its SHA256 fingerprints with the ones it publishes (checked automatically for github.com), and add the shown keys to `~/.ssh/known_hosts`. Existing entries are never replaced; a changed host key is refused.
+- **Windows support code for the sign-in broker, off by default**: a named pipe instead of the private folder and a `.cmd` helper, only active with `LEGIT_WINDOWS_ASKPASS=1`, and `npm run verify:windows`, a script that checks on a Windows computer that git, `ssh-add` and `ssh-keygen` can call the helper (made-up secrets, temporary folder, a summary safe to paste back).
+- **Add to ssh-agent** in Settings › SSH keys: see which keys are loaded and load one, with its passphrase, so SSH clones work for keys that have a passphrase. On macOS an optional checkbox also remembers the passphrase in the keychain.
 
 ### Changed
 
 - Building the desktop app needs Rust 1.88 or newer (the keychain library).
 - The desktop app's pages may now call three named commands (menu state, connect and disconnect an account) and nothing else; see the security model in the README.
+- When a fetch, pull or push over https fails to log in, the error now says what to do: connect your account in Remote or save a login in git, or, when an account was used, which token scope to check.
+- Hosted account tokens need the `read_repository` scope (GitLab) or contents access (GitHub) to clone; `read_api` alone only lists repositories.
 
 ### Upgrading
 
@@ -68,6 +53,7 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 - Same as before: the installers are not notarized or code-signed, there is no auto-update, and the Windows and Linux installers are built on those systems.
 - Git LFS was tested against a stand-in `git-lfs` command, not the real one. Submodule and subtree remotes were tested with local repositories, not over https or ssh.
 - The menu bar, hosted accounts and opening programs were tested on macOS only. On Linux, hosted accounts need a Secret Service such as GNOME Keyring or KWallet.
+- Fetch, pull, push, submodules and subtrees use the connected account only when you press the retry button. Cloning with an account, the retry button, passphrases for new SSH keys, host trust and Add to ssh-agent are off on Windows. The Windows sign-in code is off unless `LEGIT_WINDOWS_ASKPASS=1` and has not been verified on Windows (run `npm run verify:windows` there). The macOS keychain option has not been verified end to end. Not tested against gitlab.com or github.com with real tokens (clone, fetch, pull, push, submodule or subtree) or a real SSH clone, nor in the packaged desktop app.
 
 ## [1.1.1] - 2026-11-20
 
