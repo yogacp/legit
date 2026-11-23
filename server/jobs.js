@@ -27,6 +27,8 @@ export function networkEnv(protocols) {
 const ERROR_LINE = /^(fatal|error|ERROR|hint: Updates were rejected)|denied|not found|Could not|rejected|Not possible|diverg/i;
 
 // git lists the affected files on the lines after "...:" (for example local changes blocking a merge)
+const WRAPPER = /^(fatal: clone of |Failed to clone |fatal: Failed to recurse into submodule path)/;
+
 export function errorSummary(lines, code) {
   const index = lines.findLastIndex((l) => ERROR_LINE.test(l));
   if (index < 0) return (lines.at(-1) ?? `git exited with code ${code}`).slice(0, 300);
@@ -34,6 +36,11 @@ export function errorSummary(lines, code) {
   // ssh says why on the line before git's generic "Could not read from remote repository"
   if (/^fatal: Could not read from remote repository/.test(text) && index > 0 && !/^(remote:|Cloning into|Fetching|From )/.test(lines[index - 1])) {
     text = `${lines[index - 1]} ${text}`;
+  }
+  // git submodule reports its own wrapper ("clone of ... failed") after the real reason; keep the reason in front
+  if (WRAPPER.test(text)) {
+    const reason = lines.slice(0, index).findLast((l) => /^(fatal|error):/.test(l) && !WRAPPER.test(l));
+    if (reason) text = `${reason} ${text}`;
   }
   if (text.endsWith(':')) {
     const rest = lines.slice(index + 1, index + 6);

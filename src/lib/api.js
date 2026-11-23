@@ -150,7 +150,7 @@ export function repoApi(repo) {
     openTarget: (target, extra = {}) => post('/api/open', { target, ...extra }, r),
     submodules: () => get('/api/submodules', r),
     addSubmodule: (body) => post('/api/submodule/add', body, r),
-    updateSubmodules: (path) => post('/api/submodule/update', path ? { path } : {}, r),
+    updateSubmodules: (path, extra = {}) => post('/api/submodule/update', { ...(path ? { path } : {}), ...extra }, r),
     removeSubmodule: (path) => post('/api/submodule/remove', { path, confirm: true }, r),
     subtrees: () => get('/api/subtrees', r),
     subtreeAction: (action, body) => post(`/api/subtree/${action}`, body, r),

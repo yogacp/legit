@@ -151,3 +151,36 @@ describe.skipIf(process.platform === 'win32')('askpass broker', () => {
     expect((await ask(refusing, 'anything')).code).not.toBe(0);
   });
 });
+
+describe('gitPolicy limits and fallback', () => {
+  const credentials = { credential: (id) => (id === 'gitlab:a.example.com' || id === 'gitlab:late.example.com' ? { kind: 'gitlab', token: TOKEN } : null) };
+  const password = (host) => `Password for 'https://oauth2@${host}': `;
+
+  it('gives a host as many answers as the git processes that will ask there, and no more', () => {
+    const answer = gitPolicy({ hosted: credentials, targets: [{ authority: 'a.example.com', accountId: 'gitlab:a.example.com', limit: 6 }] });
+    for (let n = 0; n < 6; n += 1) expect(answer(password('a.example.com'))).toEqual({ value: TOKEN });
+    expect(answer(password('a.example.com'))).toEqual({ refuse: 'limit' });
+    expect(answer("Username for 'https://a.example.com': ")).toEqual({ value: 'oauth2' });
+  });
+
+  it('keeps two answers of each kind when no limit is given', () => {
+    const answer = gitPolicy({ hosted: credentials, targets: [{ authority: 'a.example.com', accountId: 'gitlab:a.example.com' }] });
+    expect(answer(password('a.example.com')).value).toBe(TOKEN);
+    expect(answer(password('a.example.com')).value).toBe(TOKEN);
+    expect(answer(password('a.example.com'))).toEqual({ refuse: 'limit' });
+  });
+
+  it('signs in to a host found only while the job runs when a connected account belongs to it, and to no other', () => {
+    const fallback = (host) => (host === 'late.example.com' ? 'gitlab:late.example.com' : null);
+    const answer = gitPolicy({ hosted: credentials, targets: [{ authority: 'a.example.com', accountId: 'gitlab:a.example.com' }], fallback, fallbackLimit: 4 });
+    for (let n = 0; n < 4; n += 1) expect(answer(password('late.example.com')).value).toBe(TOKEN);
+    expect(answer(password('late.example.com'))).toEqual({ refuse: 'limit' });
+    expect(answer(password('stranger.example.com'))).toMatchObject({ refuse: 'host' });
+    expect(answer(password('late.example.com.evil.example'))).toMatchObject({ refuse: 'host' });
+  });
+
+  it('refuses a host nobody listed when there is no fallback', () => {
+    const answer = gitPolicy({ hosted: credentials, targets: [{ authority: 'a.example.com', accountId: 'gitlab:a.example.com' }] });
+    expect(answer(password('late.example.com'))).toMatchObject({ refuse: 'host' });
+  });
+});

@@ -23,18 +23,26 @@ const PER_KIND = 2;
 const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 
 // Answers git's questions with the token of one account, and only for the host that account belongs to
-// targets: the hosts (with the account of each) the job may sign in to; one host is the usual case
-export function gitPolicy({ hosted, authority, accountId, targets = [{ authority, accountId }] }) {
-  const accounts = new Map(targets.map((t) => [t.authority.toLowerCase(), t.accountId]));
+// targets: the hosts (with the account of each) the job may sign in to; one host is the usual case. Every git process of a
+// job asks for a login of its own, so a host can have a limit of its own (limit, default two answers of each kind).
+// fallback(authority) may name an account for a host nobody knew when the job started (a submodule inside a submodule),
+// with at most fallbackLimit answers of each kind for it. The token still only goes to the host that account belongs to.
+export function gitPolicy({ hosted, authority, accountId, targets = [{ authority, accountId }], fallback = null, fallbackLimit = PER_KIND }) {
+  const known = new Map(targets.map((t) => [t.authority.toLowerCase(), { accountId: t.accountId, limit: t.limit ?? PER_KIND }]));
   const answered = new Map();
   return (prompt) => {
     const match = PROMPT.exec(prompt);
     if (!match) return { refuse: 'prompt' };
     const host = match[2].toLowerCase();
-    const id = accounts.get(host);
-    if (id === undefined) return { refuse: 'host', host: match[2] };
+    let entry = known.get(host);
+    if (entry === undefined) {
+      const id = fallback?.(host) ?? null;
+      if (id === null) return { refuse: 'host', host: match[2] };
+      entry = { accountId: id, limit: fallbackLimit };
+    }
+    const id = entry.accountId;
     const key = `${host} ${match[1]}`;
-    if ((answered.get(key) ?? 0) >= PER_KIND) return { refuse: 'limit' };
+    if ((answered.get(key) ?? 0) >= entry.limit) return { refuse: 'limit' };
     const credential = hosted.credential(id);
     if (!credential) return { refuse: 'account' };
     answered.set(key, (answered.get(key) ?? 0) + 1);
