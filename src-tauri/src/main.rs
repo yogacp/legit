@@ -7,26 +7,38 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::path::BaseDirectory;
 use tauri::webview::{DownloadEvent, NewWindowResponse};
-use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, Wry};
-use tauri_plugin_shell::process::{CommandChild, CommandEvent};
+use tauri::{
+    AppHandle, DragDropEvent, Manager, RunEvent, Url, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, Window, WindowEvent, Wry,
+};
+mod hosted;
+mod menu;
+
+use tauri_plugin_shell::process::CommandEvent;
 use tauri_plugin_shell::ShellExt;
 
-const SETTINGS_MENU_ID: &str = "settings";
-/// The page listens for this event; the menu has no other way in because the pages get no Tauri commands
-const OPEN_SETTINGS_SCRIPT: &str = "window.dispatchEvent(new Event('legit:open-settings'))";
+use hosted::Server;
+
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 static WINDOW_COUNT: AtomicUsize = AtomicUsize::new(0);
 
-/// The Node server the windows talk to. Holding the child keeps its stdin open; the server exits when that closes.
-struct Server {
-    child: Mutex<Option<CommandChild>>,
+/// The port of the app's own server; commands use it to check who is calling.
+pub struct AppPort(pub u16);
+
+/// A command may only be called by a page of the app's own server, whatever the capabilities say.
+pub fn require_app_page(window: &WebviewWindow, port: u16) -> Result<(), String> {
+    let url = window.url().map_err(|e| e.to_string())?;
+    if is_app_url(&url, port) {
+        Ok(())
+    } else {
+        Err("This page may not call the app".to_owned())
+    }
 }
 
 /// Only the app's own server may be shown in a window or opened as a new one.
-fn is_app_url(url: &Url, port: u16) -> bool {
+pub(crate) fn is_app_url(url: &Url, port: u16) -> bool {
     url.scheme() == "http"
         && matches!(url.host_str(), Some("localhost") | Some("127.0.0.1"))
         && url.port() == Some(port)
@@ -42,6 +54,35 @@ fn is_start_page(url: &Url) -> bool {
             | ("http", Some("tauri.localhost"))
             | ("https", Some("tauri.localhost"))
     )
+}
+
+/// What the page gets when files are dropped on the window: the paths as JSON data, never as code.
+/// Only the first few are passed on; the page validates them with the server like any other folder choice.
+fn drop_script(paths: &[PathBuf]) -> String {
+    let list: Vec<String> = paths
+        .iter()
+        .take(20)
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    let json = serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_owned());
+    format!("window.dispatchEvent(new CustomEvent('legit:drop', {{ detail: {json} }}))")
+}
+
+/// The page cannot see where a dropped folder is, so the desktop app tells it (the pages get no Tauri commands).
+fn on_window_event(window: &Window, event: &WindowEvent) {
+    menu::on_window_event(window, event);
+    let WindowEvent::DragDrop(drag) = event else {
+        return;
+    };
+    let script = match drag {
+        DragDropEvent::Drop { paths, .. } => drop_script(paths),
+        DragDropEvent::Enter { .. } => "window.dispatchEvent(new Event('legit:drag-enter'))".to_owned(),
+        DragDropEvent::Leave => "window.dispatchEvent(new Event('legit:drag-leave'))".to_owned(),
+        _ => return,
+    };
+    if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+        let _ = webview.eval(&script);
+    }
 }
 
 fn new_token() -> Result<String, getrandom::Error> {
@@ -144,6 +185,7 @@ fn guarded<'a>(
 fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     let port = free_port()?;
+    app.manage(AppPort(port));
     let token = new_token()?;
     let data_dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&data_dir)?;
@@ -173,6 +215,13 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .spawn()?;
     app.manage(Server {
         child: Mutex::new(Some(child)),
+    });
+
+    // Connected hosted accounts go back to the new server; the keychain may ask, so this is off the main thread
+    let restore_handle = handle.clone();
+    std::thread::spawn(move || {
+        let store = hosted::KeyringStore::new(&restore_handle.config().identifier);
+        hosted::restore(&store, &*restore_handle.state::<Server>());
     });
 
     let main = guarded(
@@ -219,71 +268,13 @@ fn start(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// The default menu (keeps Edit, so copy and paste work) plus Settings…: in the app menu on macOS,
-/// in File on Windows, and in a File menu of its own on Linux, which has none by default.
-fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let menu = Menu::default(app)?;
-    let settings = MenuItem::with_id(
-        app,
-        SETTINGS_MENU_ID,
-        "Settings…",
-        true,
-        Some("CmdOrCtrl+,"),
-    )?;
-    if cfg!(target_os = "macos") {
-        // The first submenu is the app menu: About, separator, Services, …
-        if let Some(MenuItemKind::Submenu(app_submenu)) = menu.items()?.into_iter().next() {
-            app_submenu.insert(&settings, 2)?;
-            app_submenu.insert(&PredefinedMenuItem::separator(app)?, 3)?;
-        }
-    } else if cfg!(target_os = "windows") {
-        let file = menu.items()?.into_iter().find_map(|item| match item {
-            MenuItemKind::Submenu(submenu) if submenu.text().ok().as_deref() == Some("File") => {
-                Some(submenu)
-            }
-            _ => None,
-        });
-        if let Some(file) = file {
-            file.prepend(&settings)?;
-            file.insert(&PredefinedMenuItem::separator(app)?, 1)?;
-        }
-    } else {
-        let file = Submenu::with_items(
-            app,
-            "File",
-            true,
-            &[
-                &settings,
-                &PredefinedMenuItem::separator(app)?,
-                &PredefinedMenuItem::quit(app, None)?,
-            ],
-        )?;
-        menu.prepend(&file)?;
-    }
-    Ok(menu)
-}
-
-/// Settings opens in the window you are looking at, or the main window when none has focus.
-fn open_settings(app: &AppHandle) {
-    let windows = app.webview_windows();
-    let target = windows
-        .values()
-        .find(|window| window.is_focused().unwrap_or(false))
-        .or_else(|| windows.get("main"));
-    if let Some(window) = target {
-        let _ = window.eval(OPEN_SETTINGS_SCRIPT);
-    }
-}
-
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
-        .menu(app_menu)
-        .on_menu_event(|app, event| {
-            if event.id() == SETTINGS_MENU_ID {
-                open_settings(app);
-            }
-        })
+        .menu(menu::app_menu)
+        .invoke_handler(tauri::generate_handler![menu::menu_state, hosted::hosted_connect, hosted::hosted_disconnect])
+        .on_window_event(on_window_event)
+        .on_menu_event(|app, event| menu::on_menu(app, event.id().as_ref()))
         .setup(|app| start(app))
         .build(tauri::generate_context!())
         .expect("error while starting Legit")
@@ -326,6 +317,20 @@ mod tests {
         assert!(is_start_page(&url("http://tauri.localhost/index.html")));
         assert!(!is_start_page(&url("http://localhost/index.html")));
         assert!(!is_start_page(&url("https://tauri.localhost.evil.test/")));
+    }
+
+    #[test]
+    fn dropped_paths_reach_the_page_as_data() {
+        let script = drop_script(&[
+            PathBuf::from("/Users/me/work"),
+            PathBuf::from("/tmp/it's \"quoted\"\n</script>"),
+        ]);
+        assert!(script.starts_with("window.dispatchEvent(new CustomEvent('legit:drop', { detail: [\"/Users/me/work\","));
+        assert!(script.contains("\\\"quoted\\\""));
+        assert!(script.contains("\\n"));
+        assert!(!script.contains('\n'));
+        let many: Vec<PathBuf> = (0..50).map(|n| PathBuf::from(format!("/p{n}"))).collect();
+        assert_eq!(drop_script(&many).matches("/p").count(), 20);
     }
 
     #[test]

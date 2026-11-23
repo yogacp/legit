@@ -2,6 +2,65 @@
 
 All notable changes to Legit. Versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+
+- **Clone with a connected account**: a clone over https from the host of a connected GitLab or GitHub account signs in with that account's token (through a private local socket, never a command line, environment variable or file), so private repositories clone without saving a login in git. Failed clones say what to check. The clone form shows when the account is used.
+- **SSH keys** in Settings (and **Legit › SSH Keys…**): list the public keys in `~/.ssh`, copy one, open the add-a-key page of gitlab.com, github.com or a connected GitLab host, and create an Ed25519 or RSA 4096 key with an optional passphrase. Existing keys are never replaced.
+
+- **A clearer SSH clone error**: a failed SSH clone now shows the reason ssh gave (for example "Host key verification failed" or "Permission denied (publickey)") and a hint that points to Settings › SSH keys.
+- **Trust a host** in Settings › SSH keys: scan a host, compare its SHA256 fingerprints with the ones it publishes (checked automatically for github.com), and add the shown keys to `~/.ssh/known_hosts`. Existing entries are never replaced; a changed host key is refused.
+- **Add to ssh-agent** in Settings › SSH keys: see which keys are loaded and load one, with its passphrase, so SSH clones work for keys that have a passphrase. On macOS an optional checkbox also remembers the passphrase in the keychain.
+
+### Changed
+
+- Hosted account tokens need the `read_repository` scope (GitLab) or contents access (GitHub) to clone; `read_api` alone only lists repositories.
+
+### Known limitations
+
+- Fetch, pull and push do not use the connected account yet. Cloning with an account, passphrases for new SSH keys, host trust and Add to ssh-agent are off on Windows. The macOS keychain option has not been verified end to end. Not tested against gitlab.com or github.com with real tokens or a real SSH clone, nor in the packaged desktop app.
+
+## [1.2.0] - 2026-11-22
+
+### Added
+
+- **Settings page** (the gear next to Help; **Legit › Settings…** in the desktop app) with the theme, workspace folder, About (Legit, Node.js and git versions), the default commit template and the AI model settings. The footer shows the Legit version.
+- **Commit only some files**: select files in Files (`⌘`/`Ctrl` click, `Shift` click or `Shift ↑↓`) and commit just those.
+- **Choose the remote to push to** when a repository has several, and **push any branch** from its menu.
+- **History**:
+  - Select several commits (`⌘`/`Ctrl` click, `Shift` click) to cherry-pick, reverse, rebase interactively with them marked, create one patch series, or copy their SHA-1s.
+  - A menu on every branch: merge it into the current branch, rebase onto it, push, track a remote branch, diff against current, rename, delete, copy its name, and create a pull request or merge request on the host.
+  - Branches show `2↑` and `7↓` against their upstream.
+  - An **AI** label on commits made or edited with an assistant, with the model: from commit trailers, from git notes, and (off by default, in Settings) from Claude Code's session logs, exact or estimated. An optional post-commit hook records the model in git notes.
+- **Worktrees**: add, open in a tab or window, lock, remove and clean up worktrees from a Worktrees view that appears once a repository has a second one; switching to a branch another worktree holds offers to open that worktree.
+- **Repository settings** (the gear next to the branch button): a commit template (none, the default, or one for the repository) and the remotes (add, change address, remove).
+- **Open the remote's page, the folder in Finder, Explorer or the file manager, and a terminal** from buttons next to the branch button (desktop app or a server on your own computer; never in Docker).
+- **Stop Tracking** and **Ignore** for files.
+- **Hosted accounts** in the desktop app: connect GitLab or GitHub with an access token kept in the system keychain, list your repositories in the picker's Remote view and clone from there.
+- An **empty state** with a drop area when no workspace is chosen: drop a folder on the desktop app, or press **Scan a directory**.
+- **Blame** (annotate): who last changed each line of a file, from Working copy or History; picking a commit opens it.
+- **Apply Patch**: check a patch file or pasted text, then apply it to the working copy, to the index, or as commits (`git am`).
+- **Submodules and subtrees** in the repository settings: list, add, update and remove submodules; add, link, pull and push subtrees.
+- **Git LFS** tab: set up LFS for a repository and track or untrack patterns (needs git-lfs installed).
+- **Git flow** tab: set up the branching model (compatible with the git-flow AVH settings) and start and finish features, releases and hotfixes.
+- A real **menu bar** in the desktop app (File, Edit, View, Repository, Actions, Window, Help) whose items follow what you are doing and are greyed out when they do not apply, with Open Recent.
+
+### Changed
+
+- Building the desktop app needs Rust 1.88 or newer (the keychain library).
+- The desktop app's pages may now call three named commands (menu state, connect and disconnect an account) and nothing else; see the security model in the README.
+
+### Upgrading
+
+- Nothing to do. Existing settings, tabs and the workspace stay as they are.
+
+### Known limitations
+
+- Same as before: the installers are not notarized or code-signed, there is no auto-update, and the Windows and Linux installers are built on those systems.
+- Git LFS was tested against a stand-in `git-lfs` command, not the real one. Submodule and subtree remotes were tested with local repositories, not over https or ssh.
+- The menu bar, hosted accounts and opening programs were tested on macOS only. On Linux, hosted accounts need a Secret Service such as GNOME Keyring or KWallet.
+
 ## [1.1.1] - 2026-11-20
 
 ### Fixed
@@ -73,6 +132,7 @@ The first stable release of Legit: a local interface for git in the spirit of la
 - Settings are now `LEGIT_*`; the old `LAZYGIT_UI_*` names are still read.
 - The desktop app keeps its own workspace setting, separate from the `.env` of a source checkout.
 
+[1.2.0]: https://git.eigerindo.co.id/yogacp/legit-app/-/releases/v1.2.0
 [1.1.1]: https://git.eigerindo.co.id/yogacp/legit-app/-/releases/v1.1.1
 [1.1.0]: https://git.eigerindo.co.id/yogacp/legit-app/-/releases/v1.1.0
 [1.0.0]: https://git.eigerindo.co.id/yogacp/legit-app/-/releases/v1.0.0

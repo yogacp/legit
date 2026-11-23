@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
   import CommitGraph from './CommitGraph.svelte';
+  import BranchDialogs from './BranchDialogs.svelte';
   import ContextMenu from './ContextMenu.svelte';
   import Dialog from './Dialog.svelte';
   import DiffView from './DiffView.svelte';
@@ -10,8 +11,10 @@
   import { errorText } from './lib/api.js';
   import { localNameOf } from './lib/branch-filter.js';
   import { layoutGraph } from './lib/graph.js';
+  import { viewPrefs } from './lib/view-prefs.svelte.js';
+  import { parseTrack, trackText } from './lib/track.js';
 
-  let { repoApi, status, branches, onchanged, onnotice, onswitch, onworktree, onunauthorized } = $props();
+  let { repoApi, status, branches, onchanged, onnotice, onswitch, onworktree, onpush, openInfo = null, onopen, onblame, onunauthorized } = $props();
 
   const PAGE = 300;
   const AI_CHUNK = 500;
@@ -34,6 +37,8 @@
   // hash → { agent, model, source, confidence } or null, filled after each page of history
   let ai = $state({});
   let remoteBranches = $state([]);
+  let remoteNames = $state([]);
+  let branchDialog = $state(null);
 
   let details = $state(null);
   let detailsError = $state('');
@@ -66,6 +71,8 @@
     }
     return seen;
   });
+  // Local branch name -> how far it is ahead of or behind its upstream
+  const trackOf = $derived(new Map((branches ?? []).map((b) => [b.name, { ...parseTrack(b.track), upstream: b.upstream }])));
   const selected = $derived(commits[cursor]);
   const indexOf = $derived(new Map(commits.map((c, i) => [c.hash, i])));
   // The list is newest first; actions and copies use oldest first
@@ -90,6 +97,7 @@
       const [t, r] = await Promise.all([repoApi.tags(), repoApi.remotes()]);
       tags = t;
       remoteBranches = r.branches;
+      remoteNames = r.remotes;
     } catch (error) {
       fail(error);
     }
@@ -139,6 +147,15 @@
 
   export async function refresh() {
     await Promise.all([load(), loadRefs()]);
+  }
+
+  export function jumpTo(hash) {
+    return jump(hash);
+  }
+
+  // The file selected in Changed files, for blame from the desktop menu
+  export function selectedFilePath() {
+    return selectedFile && details ? { path: selectedFile.path, hash: details.hash } : null;
   }
 
   async function jump(hash) {
@@ -236,6 +253,118 @@
     };
   }
 
+  function confirmRef({ title, text, label, action, hash, body = {}, success }) {
+    dialog = { kind: 'confirm', title, text, label, danger: false, onconfirm: () => run(() => repoApi.commitAction(action, { hash, ...body }), success) };
+  }
+
+  async function copyText(text, what) {
+    try {
+      await navigator.clipboard.writeText(text);
+      onnotice?.('ok', `Copied ${what}`);
+    } catch {
+      dialog = { kind: 'copy', title: `Copy ${what}`, value: text };
+    }
+  }
+
+  function branchMenuItems(b) {
+    const target = branch ?? 'HEAD';
+    const here = Boolean(b.current);
+    const merges = `Merge ${b.name} into ${target}…`;
+    return [
+      { label: `Checkout ${b.name}`, disabled: here, reason: 'Already checked out', onselect: () => onswitch({ name: b.name, remote: false, local: b.name }) },
+      {
+        label: merges,
+        disabled: here,
+        reason: 'This is the current branch',
+        onselect: () =>
+          confirmRef({
+            title: `Merge ${b.name} into ${target}?`,
+            text: 'Git creates a merge commit, or fast-forwards when possible. Conflicts stop the merge so you can resolve them.',
+            label: 'Merge',
+            action: 'merge',
+            hash: b.hash,
+            body: { ref: b.name },
+            success: `Merged ${b.name}`,
+          }),
+      },
+      {
+        label: `Rebase ${target} onto ${b.name}…`,
+        disabled: here || !branch,
+        reason: branch ? 'This is the current branch' : 'Check out a branch first',
+        onselect: () =>
+          confirmRef({
+            title: `Rebase ${target} onto ${b.name}?`,
+            text: `The commits on ${target} are rewritten on top of ${b.name}. Do not rebase commits other people already pulled.`,
+            label: 'Rebase',
+            action: 'rebase',
+            hash: b.hash,
+            success: `Rebased ${target}`,
+          }),
+      },
+      { separator: true },
+      { label: b.upstream ? `Push to ${b.upstream} (tracked)` : 'Push…', onselect: () => onpush?.({ action: 'push', branch: b.name }) },
+      ...(remoteNames.length > 1 ? remoteNames.map((name) => ({ label: `Push to ${name}`, onselect: () => onpush?.({ action: 'push', branch: b.name, remote: name }) })) : []),
+      { label: 'Track remote branch…', onselect: () => (branchDialog = { kind: 'upstream', branch: b }) },
+      { separator: true },
+      { label: 'Diff against current…', disabled: here, reason: 'This is the current branch', onselect: () => (branchDialog = { kind: 'diff', branch: b }) },
+      { separator: true },
+      { label: 'Rename…', onselect: () => (branchDialog = { kind: 'rename', branch: b }) },
+      { label: `Delete ${b.name}…`, danger: true, disabled: here, reason: 'Switch to another branch first', onselect: () => (branchDialog = { kind: 'delete', branch: b }) },
+      { separator: true },
+      { label: 'Copy branch name', onselect: () => copyText(b.name, 'branch name') },
+      ...(openInfo?.enabled
+        ? [
+            {
+              label: 'Create Pull Request…',
+              disabled: !openInfo.remote,
+              reason: 'This repository has no remote with a web page',
+              onselect: () => onopen?.('pull-request', { branch: b.name }),
+            },
+          ]
+        : []),
+    ];
+  }
+
+  function remoteMenuItems(b) {
+    const target = branch ?? 'HEAD';
+    return [
+      { label: `Checkout ${b.name}…`, onselect: () => onswitch({ name: b.name, remote: true, local: localNameOf(b) }) },
+      {
+        label: `Merge ${b.name} into ${target}…`,
+        onselect: () =>
+          confirmRef({
+            title: `Merge ${b.name} into ${target}?`,
+            text: 'Git creates a merge commit, or fast-forwards when possible. Conflicts stop the merge so you can resolve them.',
+            label: 'Merge',
+            action: 'merge',
+            hash: b.hash,
+            body: { ref: b.name },
+            success: `Merged ${b.name}`,
+          }),
+      },
+      { separator: true },
+      { label: 'Diff against current…', onselect: () => (branchDialog = { kind: 'diff', branch: { name: b.name } }) },
+      { separator: true },
+      { label: 'Copy branch name', onselect: () => copyText(b.name, 'branch name') },
+    ];
+  }
+
+  function openRefMenu(x, y, items, name) {
+    menu = { x, y, items, label: `Actions for ${name}` };
+  }
+
+  function onRefContext(event, items, name) {
+    event.preventDefault();
+    openRefMenu(event.clientX, event.clientY, items, name);
+  }
+
+  function onRefKey(event, items, name) {
+    if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    openRefMenu(rect.left + 24, rect.bottom, items, name);
+  }
+
   async function copySha(hash) {
     try {
       await navigator.clipboard.writeText(hash);
@@ -318,6 +447,19 @@
       { label: `Create patch (${count} commits)`, onselect: () => downloadWith(() => repoApi.downloadPatchSeries(hashes)) },
       { label: `Copy ${count} SHA-1s`, onselect: () => copyShas(hashes) },
     ];
+  }
+
+  // Called by the desktop menu on the commit selected here
+  export function createPatch() {
+    if (!selected) return false;
+    downloadWith(() => repoApi.downloadPatch(selected.hash));
+    return true;
+  }
+
+  export function openReset() {
+    if (!selected) return false;
+    dialog = { kind: 'reset', title: `Reset ${branch ?? 'HEAD'} to ${short(selected.hash)}`, mode: 'mixed', confirmName: '', error: '' };
+    return true;
   }
 
   async function downloadWith(work) {
@@ -560,15 +702,27 @@
   });
 </script>
 
-<div class="history" id="main">
+<div class="history" class:no-refs={!viewPrefs.sidebar} id="main">
+  {#if viewPrefs.sidebar}
   <aside class="refs" aria-label="Branches, remotes and tags">
     <section>
       <h2>Branches</h2>
       <ul>
         {#each branches ?? [] as b (b.name)}
+          {@const items = branchMenuItems(b)}
           <li>
-            <button type="button" class="ref-link" class:current={b.current} title={b.name} onclick={() => jump(b.hash)}>
+            <button
+              type="button"
+              class="ref-link"
+              class:current={b.current}
+              title={b.name}
+              aria-haspopup="menu"
+              onclick={() => jump(b.hash)}
+              oncontextmenu={(e) => onRefContext(e, items, b.name)}
+              onkeydown={(e) => onRefKey(e, items, b.name)}
+            >
               <Icon name={b.current ? 'check' : 'git-branch'} size={14} /><span>{b.name}</span>
+              {@render trackMark(trackOf.get(b.name))}
             </button>
           </li>
         {:else}
@@ -580,8 +734,17 @@
       <h2>Remotes</h2>
       <ul>
         {#each remoteBranches as b (b.name)}
+          {@const items = remoteMenuItems(b)}
           <li class="with-action">
-            <button type="button" class="ref-link" title={b.name} onclick={() => jump(b.hash)}><Icon name="cloud" size={14} /><span>{b.name}</span></button>
+            <button
+              type="button"
+              class="ref-link"
+              title={b.name}
+              aria-haspopup="menu"
+              onclick={() => jump(b.hash)}
+              oncontextmenu={(e) => onRefContext(e, items, b.name)}
+              onkeydown={(e) => onRefKey(e, items, b.name)}><Icon name="cloud" size={14} /><span>{b.name}</span></button
+            >
             <button
               type="button"
               class="mini"
@@ -609,6 +772,7 @@
       </ul>
     </section>
   </aside>
+  {/if}
 
   <div class="main">
     <section class="log" aria-labelledby="log-title">
@@ -671,9 +835,10 @@
           >
             <CommitGraph {row} columns={layout.width} head={commit.hash === headHash} />
             <span class="c-desc">
-              {#each commit.refs.filter((r) => r.type !== 'head' || !commit.refs.some((x) => x.current)) as ref (ref.type + refLabel(ref))}
+              {#each commit.refs.filter((r) => (r.type !== 'head' || !commit.refs.some((x) => x.current)) && (r.type === 'tag' ? viewPrefs.tagLabels : viewPrefs.branchLabels)) as ref (ref.type + refLabel(ref))}
                 <span class="badge {ref.type}" class:current={ref.current}>
                   <Icon name={ref.type === 'tag' ? 'tag' : ref.type === 'remote' ? 'cloud' : 'git-branch'} size={12} />{refLabel(ref)}
+                  {#if ref.type === 'branch'}{@render trackMark(trackOf.get(ref.name), true)}{/if}
                 </span>
               {/each}
               {#if ai[commit.hash]}
@@ -777,6 +942,7 @@
           {busy}
         >
           {#snippet actions()}
+            <button class="btn small" type="button" disabled={!selectedFile || selectedFile.status === 'D' || !details} onclick={() => onblame?.({ path: selectedFile.path, hash: details.hash })}>Blame</button>
             <button class="btn small" type="button" disabled={busy || fileDiff.hunks.length === 0} onclick={() => reverse(null)}>Reverse file</button>
           {/snippet}
         </DiffView>
@@ -807,6 +973,30 @@
   />
 {/if}
 
+{#snippet trackMark(track, inBadge = false)}
+  {#if track && (track.ahead > 0 || track.behind > 0 || track.gone)}
+    <span class="track" class:in-badge={inBadge} title="{trackText(track)}{track.upstream ? ` (${track.upstream})` : ''}">
+      {#if track.gone}gone{:else}{#if track.behind > 0}<span>{track.behind}↓</span>{/if}{#if track.ahead > 0}<span>{track.ahead}↑</span>{/if}{/if}
+      <span class="sr-only">{trackText(track)}</span>
+    </span>
+  {/if}
+{/snippet}
+
+{#if branchDialog}
+  <BranchDialogs
+    dialog={{ ...branchDialog, current: branch }}
+    {repoApi}
+    {remoteBranches}
+    onclose={() => (branchDialog = null)}
+    ondone={(message) => {
+      branchDialog = null;
+      onnotice?.('ok', message);
+      onchanged?.();
+      refresh();
+    }}
+  />
+{/if}
+
 {#if dialog}
   <Dialog title={dialog.title} onclose={() => (dialog = null)}>
     {#if dialog.kind === 'confirm'}
@@ -816,7 +1006,7 @@
         <button class="btn {dialog.danger ? 'danger' : 'primary'}" type="button" onclick={confirmDialog}>{dialog.label}</button>
       </div>
     {:else if dialog.kind === 'copy'}
-      <p class="dialog-text">The clipboard is not available here. Select the SHA-1 and copy it.</p>
+      <p class="dialog-text">The clipboard is not available here. Select the text and copy it.</p>
       <input class="field mono-field" type="text" readonly value={dialog.value} onfocus={(e) => e.currentTarget.select()} />
       <div class="dialog-actions spaced"><button class="btn" type="button" onclick={() => (dialog = null)}>Close</button></div>
     {:else}
@@ -883,6 +1073,9 @@
     min-height: 0;
     min-width: 0;
     padding: 12px;
+  }
+  .history.no-refs {
+    grid-template-columns: minmax(0, 1fr);
   }
   .bottom,
   .details-col,
@@ -1134,6 +1327,24 @@
     font-variant-ligatures: none;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .track {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+    margin-left: auto;
+    padding: 0 5px;
+    border-radius: var(--r-xs);
+    background: var(--hairline-soft);
+    color: var(--body);
+    font: 500 11px/16px var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .track.in-badge {
+    margin-left: 4px;
+    padding: 0 4px;
+    background: var(--hairline);
+    color: var(--ink);
   }
   .badge.ai {
     font-family: var(--sans);

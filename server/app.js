@@ -6,6 +6,12 @@ import { extname, join, resolve, sep } from 'node:path';
 import { createAgentLogs, defaultAgentLogDir } from './agent-logs.js';
 import { DEFAULT_HOOK } from './ai.js';
 import { createRoutes } from './api.js';
+import { createHosted, hostedRoutes } from './hosted.js';
+import { sshHostRoutes } from './ssh-hosts.js';
+import { sshKeysRoutes } from './ssh-keys.js';
+import { createSettings } from './settings.js';
+import { systemOpener } from './open.js';
+import { createAskpass } from './askpass.js';
 import { createCloner, DEFAULT_PROTOCOLS } from './clone.js';
 import { parseGitVersion, repoChecks, systemChecks } from './doctor.js';
 import { git } from './git.js';
@@ -16,7 +22,7 @@ import { createWorkspace } from './workspace.js';
 import { createRootManager } from './workspace-root.js';
 import { PROJECT_DIR } from './config.js';
 
-const VERSION = '1.1.1';
+const VERSION = '1.2.0';
 const REPO_ROUTE_KEYS = new Set(Object.keys(createRoutes('.')));
 
 const MIME = {
@@ -79,6 +85,12 @@ export function createApp({
   dataDir = null,
   agentLogDir = defaultAgentLogDir(),
   aiHook = DEFAULT_HOOK(PROJECT_DIR),
+  // Starting a browser, file manager or terminal only makes sense when the server runs on the computer in front of the user
+  canOpen = false,
+  opener = canOpen ? systemOpener : null,
+  // The desktop app hands connected hosted accounts over on stdin; elsewhere there are none
+  hostedEnabled = false,
+  fetchImpl,
 }) {
   let workspace = workspaceRoot ? createWorkspace(workspaceRoot) : null;
   // Asked once per server start; git does not change while Legit runs
@@ -93,8 +105,11 @@ export function createApp({
     return workspace;
   };
   const runner = createJobRunner({ timeoutMs: cloneTimeoutMs, log });
-  const cloner = createCloner({ getWorkspace: requireWorkspace, protocols: cloneProtocols, runner });
+  const hosted = createHosted({ enabled: hostedEnabled, fetchImpl });
+  const askpass = createAskpass({ log });
+  const cloner = createCloner({ getWorkspace: requireWorkspace, protocols: cloneProtocols, runner, hosted, askpass });
   const repoRoutes = new Map();
+  const settings = createSettings({ store: dataDir ? join(dataDir, '.legit') : null });
   const agentLogs = createAgentLogs({ dir: agentLogDir, store: dataDir ? join(dataDir, '.legit') : null, log });
 
   const globalRoutes = {
@@ -126,6 +141,11 @@ export function createApp({
       log({ level: 'info', event: 'workspace_changed' });
       return { root: rootManager.display(real), rootPath: real };
     },
+    ...hostedRoutes({ hosted }),
+    ...sshKeysRoutes({ home, canOpen, opener, hosted, askpass, log }),
+    ...sshHostRoutes({ home, canOpen, fetchImpl, log }),
+    'GET /api/settings': async () => settings.get(),
+    'POST /api/settings': async ({ body }) => settings.update(body),
     'GET /api/ai/agent-logs': async () => agentLogs.status(),
     'POST /api/ai/agent-logs': async ({ body }) => {
       if (typeof body.enabled !== 'boolean') throw new HttpError(400, 'enabled must be true or false');
@@ -145,7 +165,7 @@ export function createApp({
     if (Object.hasOwn(globalRoutes, key)) return globalRoutes[key];
     if (REPO_ROUTE_KEYS.has(key)) {
       const repo = await requireWorkspace().resolveRepo(one(query, 'repo'));
-      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols, workspace: requireWorkspace(), agentLogs, hook: aiHook }));
+      if (!repoRoutes.has(repo)) repoRoutes.set(repo, createRoutes(repo, { runner, protocols: cloneProtocols, workspace: requireWorkspace(), agentLogs, hook: aiHook, opener, canOpen, settings }));
       return repoRoutes.get(repo)[key];
     }
     const known = [...Object.keys(globalRoutes), ...REPO_ROUTE_KEYS].some((k) => k.split(' ')[1] === pathname);
@@ -254,7 +274,11 @@ export function createApp({
     }
   });
 
-  server.on('close', () => runner.shutdown());
+  server.on('close', () => {
+    runner.shutdown();
+    askpass.close();
+  });
   server.stopClones = () => runner.shutdown();
+  server.hosted = hosted;
   return server;
 }

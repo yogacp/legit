@@ -1,11 +1,21 @@
 import { actionRoutes } from './actions.js';
 import { aiRoutes } from './ai.js';
+import { blameRoutes } from './blame.js';
+import { branchRoutes } from './branches.js';
+import { lfsRoutes } from './lfs.js';
 import { git } from './git.js';
+import { gitflowRoutes } from './gitflow.js';
 import { historyRoutes } from './history.js';
 import { detectEditStop, detectOperations } from './operation.js';
+import { openRoutes } from './open.js';
+import { patchRoutes } from './patch-apply.js';
+import { repoSettingsRoutes } from './repo-settings.js';
+import { trackingRoutes } from './tracking.js';
 import { rebaseRoutes } from './rebase.js';
 import { parseBranches, parseLog, parseStash, parseStatus } from './parse.js';
 import { cap, withHunks, workingDiffArgs } from './patch.js';
+import { submoduleRoutes } from './submodules.js';
+import { subtreeRoutes } from './subtrees.js';
 import { syncRoutes } from './sync.js';
 import { realOrNull, worktreeRoutes } from './worktree.js';
 import { HttpError, one, requireConfirm, safeBranchName, safeHash, safePath, safeStash } from './validate.js';
@@ -28,7 +38,7 @@ function pathList(body) {
   return paths.map(safePath);
 }
 
-export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh'], workspace = null, agentLogs = null, hook = null } = {}) {
+export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh'], workspace = null, agentLogs = null, hook = null, opener = null, canOpen = false, settings = null } = {}) {
   const run = (args, options) => git(repo, args, options);
   const out = async (args, options) => (await run(args, options)).stdout;
 
@@ -139,7 +149,7 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     return historyOrder(resolved);
   }
 
-  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, commitList, parentsOf, baseOf, switchBranch, runner, protocols, workspace, agentLogs, hook };
+  const ctx = { repo, run, out, exclusive, hasCommits, branchRef, checkRefName, currentBranch, resolveCommit, commitList, parentsOf, baseOf, switchBranch, runner, protocols, workspace, agentLogs, hook, opener, canOpen, settings };
 
   return {
     'GET /api/status': async () => {
@@ -265,6 +275,16 @@ export function createRoutes(repo, { runner = null, protocols = ['https', 'ssh']
     ...actionRoutes(ctx),
     ...syncRoutes(ctx),
     ...rebaseRoutes(ctx),
+    ...branchRoutes(ctx),
+    ...blameRoutes(ctx),
+    ...patchRoutes(ctx),
+    ...submoduleRoutes(ctx),
+    ...subtreeRoutes(ctx),
+    ...lfsRoutes(ctx),
+    ...gitflowRoutes(ctx),
+    ...openRoutes(ctx),
+    ...repoSettingsRoutes(ctx),
+    ...trackingRoutes(ctx),
     ...worktreeRoutes(ctx),
     ...aiRoutes(ctx),
   };

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { parseCloneUrl } from '../server/clone.js';
+import { cloneHint, parseCloneUrl } from '../server/clone.js';
 import { HttpError } from '../server/validate.js';
 import { hangingServer, makeRepo, makeRoot, sh, startServer, waitFor } from './helpers.js';
 
@@ -41,6 +41,21 @@ describe('parseCloneUrl', () => {
 
   it('falls back to a safe folder name', () => {
     expect(parseCloneUrl('https://git.example.com/team/.git').name).toBe('repo');
+  });
+});
+
+describe('cloneHint for ssh', () => {
+  const ssh = { protocol: 'ssh', host: 'gitlab.com' };
+  it('points an unknown host to Trust a host and a refused key to ssh-agent', () => {
+    expect(cloneHint('Host key verification failed. fatal: Could not read from remote repository.', ssh)).toMatch(/Trust gitlab\.com first: Settings › SSH keys › Trust a host\./);
+    expect(cloneHint('git@gitlab.com: Permission denied (publickey). fatal: Could not read from remote repository.', ssh)).toMatch(/added on gitlab\.com.*ssh-agent/);
+  });
+
+  it('leaves every other ssh error alone and never mentions https accounts', () => {
+    for (const error of ['ssh: connect to host gitlab.com port 22: Operation timed out fatal: Could not read from remote repository.', 'ssh: Could not resolve hostname x: nodename nor servname provided']) {
+      expect(cloneHint(error, ssh)).toBe(error);
+    }
+    expect(cloneHint('fatal: Authentication failed for x', ssh)).not.toMatch(/account/);
   });
 });
 
