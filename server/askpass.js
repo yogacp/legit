@@ -22,6 +22,30 @@ const PER_KIND = 2;
 
 const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 
+// Windows has no 0700 folder and no #! scripts, so the pieces that differ by system are plain functions, tested on any system.
+// Off by default on Windows until it has been verified there (scripts/verify-windows-askpass.js), then LEGIT_WINDOWS_ASKPASS=1 turns it on.
+export const askpassAvailable = ({ platform = process.platform, env = process.env } = {}) => platform !== 'win32' || env.LEGIT_WINDOWS_ASKPASS === '1';
+
+// A named pipe stands in for the socket in the private folder; anyone on the computer can see the name of a pipe, so the
+// single-use code that only the git process of the job carries is what keeps it private there.
+export const pipePath = (id) => `\\\\.\\pipe\\legit-askpass-${id}`;
+
+// cmd.exe expands % and ! and reads ^ & | < > in a batch file; none of them may be in a path that goes into one
+const WINDOWS_PATH = /^[A-Za-z0-9 ._:\\/()-]+$/;
+const WINDOWS_PROGRAM_PATH = /^[A-Za-z0-9._:\\/-]+$/;
+
+// The program git or ssh runs for a question: a .cmd on Windows, an sh script elsewhere. It only starts node with the helper.
+export function helperScript({ platform = process.platform, nodePath, helperPath }) {
+  if (platform === 'win32') {
+    if (!WINDOWS_PATH.test(nodePath) || !WINDOWS_PATH.test(helperPath)) throw new Error('A path of the helper has characters askpass cannot use on Windows');
+    return { name: 'ask.cmd', mode: 0o700, content: `@echo off\r\n"${nodePath}" "${helperPath}" %*\r\n` };
+  }
+  return { name: 'ask.sh', mode: 0o700, content: `#!/bin/sh\nexec ${quote(nodePath)} ${quote(helperPath)} "$@"\n` };
+}
+
+// Where the helper script may live: git runs the program through a shell and splits an unquoted path on spaces
+export const programPathAllowed = (path, platform = process.platform) => (platform === 'win32' ? WINDOWS_PROGRAM_PATH : SAFE_DIR).test(path);
+
 // Answers git's questions with the token of one account, and only for the host that account belongs to
 // targets: the hosts (with the account of each) the job may sign in to; one host is the usual case. Every git process of a
 // job asks for a login of its own, so a host can have a limit of its own (limit, default two answers of each kind).
@@ -56,14 +80,15 @@ function sameText(a, b) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function createAskpass({ log = () => {}, nodePath = process.execPath, ttlMs = DEFAULT_TTL_MS } = {}) {
+export function createAskpass({ log = () => {}, nodePath = process.execPath, ttlMs = DEFAULT_TTL_MS, platform = process.platform, env = process.env } = {}) {
   const grants = new Set();
   let dir = null;
   let program = null;
   let socket = null;
   let server = null;
   let starting = null;
-  const available = process.platform !== 'win32';
+  const available = askpassAvailable({ platform, env });
+  const unix = platform !== 'win32';
 
   function refuse(grant, reason, host) {
     log({ level: 'warn', event: 'askpass_refused', purpose: grant?.purpose ?? null, job_id: grant?.jobId ?? null, reason, host: typeof host === 'string' ? host.replace(/[^\x20-\x7e]/g, '?').slice(0, 100) : undefined });
@@ -114,19 +139,19 @@ export function createAskpass({ log = () => {}, nodePath = process.execPath, ttl
     starting ??= (async () => {
       const made = mkdtempSync(join(tmpdir(), 'legit-ap-'));
       try {
-        chmodSync(made, 0o700);
-        // git runs the program through a shell and splits an unquoted path on spaces
-        if (!SAFE_DIR.test(made)) throw new Error('The temporary folder path has characters askpass cannot use');
-        const script = join(made, 'ask.sh');
-        writeFileSync(script, `#!/bin/sh\nexec ${quote(nodePath)} ${quote(HELPER)} "$@"\n`, { mode: 0o700 });
+        if (unix) chmodSync(made, 0o700);
+        const helper = helperScript({ platform, nodePath, helperPath: HELPER });
+        const script = join(made, helper.name);
+        if (!programPathAllowed(script, platform)) throw new Error('The temporary folder path has characters askpass cannot use');
+        writeFileSync(script, helper.content, { mode: helper.mode });
         const listener = net.createServer(handle);
-        const path = join(made, 's');
+        const path = unix ? join(made, 's') : pipePath(randomBytes(16).toString('hex'));
         await new Promise((resolve, reject) => {
           listener.once('error', reject);
           listener.listen(path, resolve);
         });
         listener.unref();
-        chmodSync(path, 0o600);
+        if (unix) chmodSync(path, 0o600);
         dir = made;
         program = script;
         socket = path;

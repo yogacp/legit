@@ -13,6 +13,7 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 - **Retry submodule and subtree jobs with a connected account**: a failed submodule add or update, or subtree add, pull or push, offers the same **Retry with your <host> account** in its tab. A submodule update can also sign in to a nested submodule's host when a connected account belongs to it. A subtree push needs a token with write access.
 - **A clearer SSH clone error**: a failed SSH clone now shows the reason ssh gave (for example "Host key verification failed" or "Permission denied (publickey)") and a hint that points to Settings › SSH keys.
 - **Trust a host** in Settings › SSH keys: scan a host, compare its SHA256 fingerprints with the ones it publishes (checked automatically for github.com), and add the shown keys to `~/.ssh/known_hosts`. Existing entries are never replaced; a changed host key is refused.
+- **Windows support code for the sign-in broker, off by default**: a named pipe instead of the private folder and a `.cmd` helper, only active with `LEGIT_WINDOWS_ASKPASS=1`, and `npm run verify:windows`, a script that checks on a Windows computer that git, `ssh-add` and `ssh-keygen` can call the helper (made-up secrets, temporary folder, a summary safe to paste back).
 - **Add to ssh-agent** in Settings › SSH keys: see which keys are loaded and load one, with its passphrase, so SSH clones work for keys that have a passphrase. On macOS an optional checkbox also remembers the passphrase in the keychain.
 
 ### Fixed
@@ -26,7 +27,7 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 
 ### Known limitations
 
-- Fetch, pull, push, submodules and subtrees use the connected account only when you press the retry button. Cloning with an account, the retry button, passphrases for new SSH keys, host trust and Add to ssh-agent are off on Windows. The macOS keychain option has not been verified end to end. Not tested against gitlab.com or github.com with real tokens (clone, fetch, pull, push, submodule or subtree) or a real SSH clone, nor in the packaged desktop app.
+- Fetch, pull, push, submodules and subtrees use the connected account only when you press the retry button. Cloning with an account, the retry button, passphrases for new SSH keys, host trust and Add to ssh-agent are off on Windows. The Windows sign-in code is off unless `LEGIT_WINDOWS_ASKPASS=1` and has not been verified on Windows (run `npm run verify:windows` there). The macOS keychain option has not been verified end to end. Not tested against gitlab.com or github.com with real tokens (clone, fetch, pull, push, submodule or subtree) or a real SSH clone, nor in the packaged desktop app.
 
 ## [1.2.0] - 2026-11-22
 
