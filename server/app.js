@@ -12,6 +12,7 @@ import { sshKeysRoutes } from './ssh-keys.js';
 import { createSettings } from './settings.js';
 import { systemOpener } from './open.js';
 import { createAskpass } from './askpass.js';
+import { workspaceDirsRoutes } from './workspace-dirs.js';
 import { createCloner, DEFAULT_PROTOCOLS } from './clone.js';
 import { parseGitVersion, repoChecks, systemChecks } from './doctor.js';
 import { git } from './git.js';
@@ -142,6 +143,7 @@ export function createApp({
       return { root: rootManager.display(real), rootPath: real };
     },
     ...hostedRoutes({ hosted }),
+    ...workspaceDirsRoutes({ getWorkspace: requireWorkspace, display: (p) => rootManager.display(p) }),
     ...sshKeysRoutes({ home, canOpen, opener, hosted, askpass, log }),
     ...sshHostRoutes({ home, canOpen, fetchImpl, log }),
     'GET /api/settings': async () => settings.get(),
