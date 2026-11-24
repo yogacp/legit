@@ -5,7 +5,7 @@ import { git } from './git.js';
 import { HttpError } from './validate.js';
 import { listWorktrees, realOrNull } from './worktree.js';
 
-const SKIP = new Set(['node_modules', 'vendor', 'dist', 'build', 'target']);
+export const SKIP = new Set(['node_modules', 'vendor', 'dist', 'build', 'target']);
 const MAX_DEPTH = 2;
 const MAX_REPOS = 500;
 

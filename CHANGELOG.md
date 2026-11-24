@@ -4,6 +4,10 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 
 ## [Unreleased]
 
+### Added
+
+- **Choose where to clone**: a **Choose…** button next to the folder field of the clone form opens a folder picker limited to the workspace, with **New folder**. Choosing fills the folder field and the form shows where the repository will go. Only folders inside the workspace can be chosen.
+
 ## [1.2.0] - 2026-11-23
 
 ### Added
