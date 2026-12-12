@@ -14,6 +14,14 @@
 - A built-in doctor that checks your setup
 - Runs `git` directly; the lazygit CLI is not needed
 
+## Fully local
+
+Legit runs entirely on your computer. There is no Legit server anywhere: no host, no backend, and no cloud service run by the authors. Legit does not collect, copy, or report your repositories, your code, or your usage. A repository you clone with Legit stays on your disk.
+
+Git itself still talks to the remote you choose when you clone, fetch, pull, or push, which is standard git behavior. Legit only reaches the addresses listed in the [wiki's Security page](https://github.com/yogacp/legit/wiki/Security).
+
+If you clone this repository and run a modified version, or host it on a server of your own, you are solely responsible for that version. The authors of Legit are not responsible for it.
+
 ## Get started
 
 | If you want to | Read |
