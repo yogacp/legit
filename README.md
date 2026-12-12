@@ -6,7 +6,7 @@ Svelte 5 frontend, dependency-free Node server. Visual design follows the Cursor
 
 ## Desktop app
 
-Legit also comes as a desktop app for macOS (Apple Silicon and Intel), Windows and Linux, so you do not need to clone this repository or install Node.js. Download the installer for your system from the project's **Releases** page on GitLab:
+Legit also comes as a desktop app for macOS (Apple Silicon and Intel), Windows and Linux, so you do not need to clone this repository or install Node.js. Download the installer for your system from the project's [Releases](https://github.com/yogacp/legit/releases) page on GitHub:
 
 | System | File | First start |
 |---|---|---|
@@ -32,6 +32,9 @@ Requirements: Node.js 22+, Rust 1.88 or newer via [rustup](https://rustup.rs) (f
 The build downloads the official Node.js runtime pinned in `scripts/fetch-node.js` for the target (checked against nodejs.org's `SHASUMS256.txt`, cached in `.cache/node`) and bundles it with `server/`, `dist/` and `scripts/rebase-editor.js`. The macOS app is ad-hoc signed with the hardened runtime; the bundled Node needs the two JIT entitlements in `src-tauri/Entitlements.plist`.
 
 ## Quick start
+
+The full install guide for macOS, Windows and Linux, including Docker and the hardware you need, is in [INSTALLATION.md](INSTALLATION.md).
+
 
 Clone this repository, then run the setup for your system. It checks git and Node.js 22+ (and offers to install them, asking first), installs dependencies, builds, runs the doctor and opens Legit in your browser, where you choose your workspace folder.
 
@@ -77,7 +80,7 @@ To clone, paste a URL in **Clone a repository** and choose HTTPS or SSH (the swi
 **Choose…** next to the folder field opens a folder picker limited to the workspace: breadcrumbs that start at the workspace folder, its subfolders (hidden folders and build folders such as `node_modules` are not listed, and a link is listed only when it points to a folder inside the workspace), **New folder** (letters, numbers, spaces, dots, dashes and underscores, starting with a letter or number, up to 100 characters; a name that already exists is refused) and **Use this folder**. Choosing fills the field with `<chosen folder>/<repository name>`, and the form shows where the repository will go ("Will be cloned into …"); you can still type in the field, which overrides the choice. The repository list shows repositories up to two folders deep, so a repository that ends up three folders below the workspace folder (for example `team/apps/app`) opens right after the clone but does not appear in the list later; the picker and the preview say so when you choose such a folder. Only folders inside the workspace can be chosen, as for a typed folder: `..`, absolute paths and links that lead out are refused. A repository outside the workspace would not show up or open in Legit, because Legit only works with repositories in the workspace; to keep repositories somewhere else, change the workspace folder in Settings. The picker lists up to 500 folders per folder.
 
 - **HTTPS** uses the git credential manager already set up on your computer (macOS Keychain, Git Credential Manager on Windows). If a private clone fails with an authentication error, run any git command against that server once in a terminal so the credential manager saves your login.
-- **SSH** uses your SSH key or ssh-agent. The server must accept SSH connections: `gitlab.example.com` sits behind Cloudflare and port 22 is closed, so use HTTPS for it. Legit runs ssh without prompts, so two things must be done first: the host must be trusted (an unknown host fails with "Host key verification failed") and a key with a passphrase must be loaded in ssh-agent (otherwise "Permission denied (publickey)"). A failed SSH clone shows that reason, not only git's "Could not read from remote repository", and points to **Settings › SSH keys**, where **Trust a host** and **Add to ssh-agent** do both; see **SSH keys** below.
+- **SSH** uses your SSH key or ssh-agent. The server must accept SSH connections: Some hosts and networks block port 22, so HTTPS is the simpler choice there. Legit runs ssh without prompts, so two things must be done first: the host must be trusted (an unknown host fails with "Host key verification failed") and a key with a passphrase must be loaded in ssh-agent (otherwise "Permission denied (publickey)"). A failed SSH clone shows that reason, not only git's "Could not read from remote repository", and points to **Settings › SSH keys**, where **Trust a host** and **Add to ssh-agent** do both; see **SSH keys** below.
 - URLs with a username or token inside (`https://user:token@…`) are refused, so tokens never land in `.git/config` or logs.
 
 ## Working copy and history

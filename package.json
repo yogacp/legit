@@ -2,6 +2,12 @@
   "name": "legit",
   "private": true,
   "version": "1.2.0",
+  "license": "MIT",
+  "author": "Legit contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yogacp/legit.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=22"
