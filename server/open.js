@@ -164,3 +164,16 @@ export function openRoutes({ repo, run, out, opener, canOpen }) {
     },
   };
 }
+
+// A fixed address, never taken from the request, so the page cannot choose what the system opens
+export const PROJECT_PAGE = 'https://github.com/yogacp/legit';
+
+export function projectRoutes({ opener }) {
+  return {
+    'POST /api/about/open-project': async () => {
+      if (!opener) throw new HttpError(403, 'Opening other programs is only available when Legit runs on this computer');
+      await opener('url', PROJECT_PAGE);
+      return { ok: true };
+    },
+  };
+}

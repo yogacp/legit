@@ -75,6 +75,7 @@ pub const MENU_ACTIONS: &[&str] = &[
     "next-tab",
     "move-tab",
     "help",
+    "about",
     "show-hosted",
     "ssh-keys",
     "open-recent-0",
@@ -201,7 +202,7 @@ pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             "Legit",
             true,
             &[
-                &PredefinedMenuItem::about(app, None, None)?,
+                &bar.item("about", "About Legit", None)?,
                 &bar.separator()?,
                 &settings,
                 &ssh_keys,
@@ -302,13 +303,13 @@ pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         window.append_items(&[&bar.separator()?, &PredefinedMenuItem::bring_all_to_front(app, None)?])?;
     }
     menu.append(&window)?;
-    menu.append(&Submenu::with_id_and_items(
-        app,
-        HELP_SUBMENU_ID,
-        "Help",
-        true,
-        &[&bar.item("help", "Keyboard Shortcuts", Some("CmdOrCtrl+Shift+/"))?],
-    )?)?;
+    let help = Submenu::with_id(app, HELP_SUBMENU_ID, "Help", true)?;
+    help.append(&bar.item("help", "Keyboard Shortcuts", Some("CmdOrCtrl+Shift+/"))?)?;
+    if !cfg!(target_os = "macos") {
+        help.append(&bar.separator()?)?;
+        help.append(&bar.item("about", "About Legit", None)?)?;
+    }
+    menu.append(&help)?;
 
     app.manage(MenuItems {
         items: bar.items.into_inner(),
@@ -549,7 +550,7 @@ mod tests {
     #[test]
     fn nothing_that_needs_a_repository_is_enabled_without_one() {
         let nothing = MenuState::default();
-        let always = ["new", "open", "toggle-tabbar", "theme-system", "theme-light", "theme-dark", "toggle-sidebar", "toggle-branch-labels", "toggle-tag-labels", "show-repositories", "show-hosted", "ssh-keys", "help"];
+        let always = ["new", "open", "toggle-tabbar", "theme-system", "theme-light", "theme-dark", "toggle-sidebar", "toggle-branch-labels", "toggle-tag-labels", "show-repositories", "show-hosted", "ssh-keys", "help", "about"];
         for action in MENU_ACTIONS {
             let expected = always.contains(action) || action.starts_with("open-recent-");
             assert_eq!(enabled_for(action, &nothing), expected, "{action}");
