@@ -130,7 +130,7 @@ The first stable release of Legit: a local interface for git in the spirit of la
 - Settings are now `LEGIT_*`; the old `LAZYGIT_UI_*` names are still read.
 - The desktop app keeps its own workspace setting, separate from the `.env` of a source checkout.
 
-[1.2.0]: https://git.eigerindo.co.id/yogacp/legit-app/-/releases/v1.2.0
-[1.1.1]: https://git.eigerindo.co.id/yogacp/legit-app/-/releases/v1.1.1
-[1.1.0]: https://git.eigerindo.co.id/yogacp/legit-app/-/releases/v1.1.0
-[1.0.0]: https://git.eigerindo.co.id/yogacp/legit-app/-/releases/v1.0.0
+[1.2.0]: https://github.com/yogacp/legit/releases/tag/v1.2.0
+[1.1.1]: https://github.com/yogacp/legit/releases/tag/v1.1.1
+[1.1.0]: https://github.com/yogacp/legit/releases/tag/v1.1.0
+[1.0.0]: https://github.com/yogacp/legit/releases/tag/v1.0.0
