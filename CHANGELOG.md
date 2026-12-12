@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Legit. Versions follow [Semantic Versioning](https://semver.org).
+All notable changes to Legit. Versions follow [Semantic Versioning](https://semver.org). Versions before 0.1.2 were numbered 1.x during internal development; they are renumbered here to 0.1.x, and the release tags follow the new numbers.
 
 ## [Unreleased]
 
@@ -8,7 +8,7 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 
 - **Choose where to clone**: a **Choose…** button next to the folder field of the clone form opens a folder picker limited to the workspace, with **New folder**. Choosing fills the folder field and the form shows where the repository will go. Only folders inside the workspace can be chosen.
 
-## [1.2.0] - 2026-11-23
+## [0.1.2] - 2026-11-23
 
 ### Added
 
@@ -59,19 +59,17 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 - The menu bar, hosted accounts and opening programs were tested on macOS only. On Linux, hosted accounts need a Secret Service such as GNOME Keyring or KWallet.
 - Fetch, pull, push, submodules and subtrees use the connected account only when you press the retry button. Cloning with an account, the retry button, passphrases for new SSH keys, host trust and Add to ssh-agent are off on Windows. The Windows sign-in code is off unless `LEGIT_WINDOWS_ASKPASS=1` and has not been verified on Windows (run `npm run verify:windows` there). The macOS keychain option has not been verified end to end. Not tested against gitlab.com or github.com with real tokens (clone, fetch, pull, push, submodule or subtree) or a real SSH clone, nor in the packaged desktop app.
 
-## [1.1.1] - 2026-11-20
-
-### Fixed
-
-- In the macOS desktop app, the repository search box for a new tab or a new window collapsed to the search field, hiding the repository list and the clone form. The list now shows and scrolls as intended.
-- The right-click menu on a repository now says **Open in a new tab** (`Enter`) next to **Open in a new window** (`Shift Enter`); it used to say only "Open", although it already opened a tab.
-
-## [1.1.0] - 2026-11-20
+## [0.1.1] - 2026-11-20
 
 ### Changed
 
 - The workspace can now be any folder you can write to, also outside your home folder, for example `/mnt/data/Code`, `/var/www`, `/srv`, `/opt`, `/data` or `D:\Code`. The folder picker goes up to the top of the disk, and it suggests the shared places that exist on your computer: `/srv`, `/var/www`, `/opt`, `/data`, the disks under `/mnt` and `/media`, `/Volumes` on macOS and other drives on Windows.
 - Still refused, with the reason shown in the picker: your home folder itself, the top of a disk (`/`, `C:\`), and operating system folders such as `/etc`, `/usr`, `/var` itself, macOS `/System` and `/Library`, `C:\Windows` and `C:\Program Files`. The checks follow symlinks to the real folder.
+
+### Fixed
+
+- In the macOS desktop app, the repository search box for a new tab or a new window collapsed to the search field, hiding the repository list and the clone form. The list now shows and scrolls as intended.
+- The right-click menu on a repository now says **Open in a new tab** (`Enter`) next to **Open in a new window** (`Shift Enter`); it used to say only "Open", although it already opened a tab.
 
 ### Upgrading
 
@@ -79,9 +77,9 @@ All notable changes to Legit. Versions follow [Semantic Versioning](https://semv
 
 ### Known limitations
 
-- Same as 1.0.0: the installers are not notarized or code-signed, there is no auto-update yet, and the Windows and Linux installers are built on those systems.
+- Same as 0.1.0: the installers are not notarized or code-signed, there is no auto-update yet, and the Windows and Linux installers are built on those systems.
 
-## [1.0.0] - 2026-11-20
+## [0.1.0] - 2026-11-20
 
 The first stable release of Legit: a local interface for git in the spirit of lazygit. Run it as a desktop app on macOS, Windows or Linux, or from source in your browser. It does not need the lazygit CLI; it runs `git` directly.
 
@@ -130,7 +128,6 @@ The first stable release of Legit: a local interface for git in the spirit of la
 - Settings are now `LEGIT_*`; the old `LAZYGIT_UI_*` names are still read.
 - The desktop app keeps its own workspace setting, separate from the `.env` of a source checkout.
 
-[1.2.0]: https://github.com/yogacp/legit/releases/tag/v1.2.0
-[1.1.1]: https://github.com/yogacp/legit/releases/tag/v1.1.1
-[1.1.0]: https://github.com/yogacp/legit/releases/tag/v1.1.0
-[1.0.0]: https://github.com/yogacp/legit/releases/tag/v1.0.0
+[0.1.2]: https://github.com/yogacp/legit/releases/tag/v0.1.2
+[0.1.1]: https://github.com/yogacp/legit/releases/tag/v0.1.1
+[0.1.0]: https://github.com/yogacp/legit/releases/tag/v0.1.0
