@@ -1,8 +1,28 @@
 # Legit
 
+![Legit: a clean, keyboard-first desktop Git client](docs/images/legit-poster.png)
+
 Legit ("le git") is a local browser interface for git, in the spirit of [lazygit](https://github.com/jesseduffield/lazygit): pick a repository from your workspace folder or clone a new one, then work in Files, Commits and Stash panels with a diff viewer, switch or create branches from a searchable branch menu and lazygit-style keys, browse the history as a commit graph, and fetch, pull and push. It does not need the lazygit CLI; it runs `git` directly.
 
 Svelte 5 frontend, dependency-free Node server. Visual design follows the Cursor `DESIGN.md` (warm cream canvas, hairlines, one orange action) with a warm dark variant.
+
+## Screenshots
+
+**Repositories:** every repository in your workspace, as a tree, with a clone form.
+
+![Repositories](docs/images/01-repositories.png)
+
+**Doctor:** checks Node.js, git, your commit identity, credentials and SSH.
+
+![Doctor](docs/images/02-doctor.png)
+
+**Working copy:** the changed files, the commit message and the stash.
+
+![Working copy](docs/images/03-working-copy.png)
+
+**History:** the commit graph, with a right-click menu on each commit.
+
+![History](docs/images/04-history.png)
 
 ## Desktop app
 

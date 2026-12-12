@@ -10,7 +10,7 @@ import { createHosted, hostedRoutes } from './hosted.js';
 import { sshHostRoutes } from './ssh-hosts.js';
 import { sshKeysRoutes } from './ssh-keys.js';
 import { createSettings } from './settings.js';
-import { systemOpener } from './open.js';
+import { projectRoutes, systemOpener } from './open.js';
 import { createAskpass } from './askpass.js';
 import { workspaceDirsRoutes } from './workspace-dirs.js';
 import { createCloner, DEFAULT_PROTOCOLS } from './clone.js';
@@ -23,7 +23,7 @@ import { createWorkspace } from './workspace.js';
 import { createRootManager } from './workspace-root.js';
 import { PROJECT_DIR } from './config.js';
 
-const VERSION = '1.2.0';
+const VERSION = '0.1.2';
 const REPO_ROUTE_KEYS = new Set(Object.keys(createRoutes('.')));
 
 const MIME = {
@@ -146,6 +146,7 @@ export function createApp({
     ...workspaceDirsRoutes({ getWorkspace: requireWorkspace, display: (p) => rootManager.display(p) }),
     ...sshKeysRoutes({ home, canOpen, opener, hosted, askpass, log }),
     ...sshHostRoutes({ home, canOpen, fetchImpl, log }),
+    ...projectRoutes({ opener }),
     'GET /api/settings': async () => settings.get(),
     'POST /api/settings': async ({ body }) => settings.update(body),
     'GET /api/ai/agent-logs': async () => agentLogs.status(),

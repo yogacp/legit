@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { api, errorText } from './lib/api.js';
+  import { isDesktop } from './lib/desktop.js';
   import SshKeysSection from './SshKeysSection.svelte';
   import { setTheme, theme } from './lib/theme.svelte.js';
 
@@ -75,14 +76,47 @@
   }
 
   let sshHeading = $state();
+  let aboutSection = $state();
+  let aboutHeading = $state();
+  let aboutError = $state('');
+  const PROJECT_URL = 'https://github.com/yogacp/legit';
 
-  // Opened from the SSH Keys menu item or the Doctor: go straight to that part
+  // Opened from a menu item or the Doctor: go straight to that part
   $effect(() => {
     if (section === 'ssh') sshHeading?.focus();
+    if (section !== 'about' || !aboutSection) return;
+    aboutHeading.focus({ preventScroll: true });
+    // About is the last section and the sections above it fill in after mount, so keep it in view until
+    // the person scrolls or a few seconds pass
+    const scroller = aboutSection.parentElement;
+    const reveal = () => aboutSection.scrollIntoView({ block: 'end' });
+    const stop = new AbortController();
+    const observer = new ResizeObserver(reveal);
+    for (const child of scroller.children) observer.observe(child);
+    for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) {
+      scroller.addEventListener(type, () => stop.abort(), { once: true, passive: true, signal: stop.signal });
+    }
+    stop.signal.addEventListener('abort', () => observer.disconnect());
+    setTimeout(() => stop.abort(), 3000);
+    reveal();
+    return () => stop.abort();
   });
 
+  // The desktop app's pages cannot open a new window, so the app opens the page for them
+  async function openProject(event) {
+    if (!isDesktop()) return;
+    event.preventDefault();
+    aboutError = '';
+    try {
+      await api.openProjectPage();
+    } catch (error) {
+      aboutError = errorText(error);
+    }
+  }
+
   onMount(() => {
-    heading?.focus();
+    // The effect above has already moved focus to About when that is what was opened
+    if (section !== 'about') heading?.focus();
     loadAgentLogs();
     loadTemplate();
     return () => clearTimeout(poll);
@@ -212,8 +246,8 @@
     </div>
   </section>
 
-  <section aria-labelledby="settings-about">
-    <h2 id="settings-about">About</h2>
+  <section aria-labelledby="settings-about" bind:this={aboutSection}>
+    <h2 id="settings-about" tabindex="-1" bind:this={aboutHeading}>About</h2>
     <dl class="about">
       <dt>Legit</dt>
       <dd><code>{meta.version}</code></dd>
@@ -226,6 +260,10 @@
         <dd><code class="path">{meta.dataDir}</code></dd>
       {/if}
     </dl>
+    <p class="about-link">
+      <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer" onclick={openProject}>View on GitHub<span class="sr-only"> (opens in a new tab)</span></a>
+    </p>
+    {#if aboutError}<p class="field-error" role="alert">{aboutError}</p>{/if}
   </section>
 </main>
 
@@ -394,6 +432,10 @@
   }
   .about code {
     color: var(--ink);
+    font-size: 13px;
+  }
+  .about-link {
+    margin: 12px 0 0;
     font-size: 13px;
   }
 

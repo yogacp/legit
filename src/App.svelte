@@ -23,7 +23,6 @@
   const BLOCKED = 'The browser blocked the new window. Allow pop-ups for this page, then try again.';
 
   const THEME_ICON = { system: 'desktop', light: 'sun', dark: 'moon' };
-  const COPYRIGHT = `Copyright © ${new Date().getFullYear()} Eigerindo Multi Produk Industri, Inc. All rights reserved.`;
   const KEYS = [
     ['Anywhere', [['?', 'Show this list'], ['t', 'Switch theme'], ['r', 'Refresh']]],
     [
@@ -321,6 +320,7 @@
       else if (action === 'clear-recent') clearRecent();
       else if (action === 'show-hosted') openPicker('tab', 'hosted');
       else if (action === 'ssh-keys') openSettings('ssh');
+      else if (action === 'about') openSettings('about');
       else if (RECENT_ACTIONS.includes(action)) {
         // The name comes from the list this page sent, so a stale click cannot open something else
         const name = menuState.recent[RECENT_ACTIONS.indexOf(action)];
@@ -393,7 +393,6 @@
       starts. Open that full link, which ends in <code>/?t=…</code>.
     </p>
   </main>
-  <footer class="copyright fixed">{COPYRIGHT}</footer>
 {:else}
   <div class="app">
     <a class="skip" href="#main" onclick={skipToContent}>Skip to content</a>
@@ -518,7 +517,9 @@
         />
       {/if}
     {/if}
-    <footer class="copyright">{meta ? `Legit ${meta.version} · ` : ''}{COPYRIGHT}</footer>
+    {#if meta}
+      <footer class="app-footer">Legit {meta.version}</footer>
+    {/if}
   </div>
 {/if}
 
@@ -573,20 +574,13 @@
     grid-template-columns: minmax(0, 1fr);
     height: 100dvh;
   }
-  .copyright {
+  .app-footer {
     padding: 6px 16px 8px;
     border-top: 1px solid var(--hairline);
     color: var(--muted);
     font-size: 12px;
     line-height: 1.4;
     text-align: center;
-  }
-  .copyright.fixed {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: var(--canvas);
   }
   .skip {
     position: absolute;
