@@ -99,7 +99,7 @@ Docker runs the Legit server in a container and publishes it on `127.0.0.1` only
 
 4. Open the link. Stop it with `docker compose down`.
 
-Limits in Docker: private HTTPS clones do not work (there is no credential manager in the container). For SSH clones, see the Docker section of the [README](README.md#run-with-docker). Opening the repository in your Finder or terminal is not available there.
+Limits in Docker: private HTTPS clones do not work (there is no credential manager in the container). For SSH clones, see the Docker section of the [reference](docs/REFERENCE.md#run-with-docker). Opening the repository in your Finder or terminal is not available there.
 
 ## Check your installation
 
