@@ -96,6 +96,7 @@ export const api = {
   trustSshHost: (scanId) => post('/api/ssh/hosts/trust', { scanId, confirm: true }),
   addSshKeyToAgent: (name, passphrase, keychain) => post('/api/ssh/agent', { name, ...(passphrase ? { passphrase } : {}), ...(keychain ? { keychain: true } : {}) }),
   openSshHost: (host, account) => post('/api/ssh/open-host', { host, ...(account ? { account } : {}) }),
+  openProjectPage: () => post('/api/about/open-project'),
   settings: () => get('/api/settings'),
   setSettings: (patch) => post('/api/settings', patch),
   agentLogs: () => get('/api/ai/agent-logs'),
