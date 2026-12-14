@@ -8,7 +8,7 @@ Legit also comes as a desktop app for macOS (Apple Silicon and Intel), Windows a
 
 | System | File | First start |
 |---|---|---|
-| macOS 11+ | `Legit_<version>_universal.dmg`: drag Legit to Applications | The app is not notarized. The first time, right-click Legit in Applications and choose **Open**, then **Open** again (or allow it in **System Settings › Privacy & Security**). |
+| macOS 11+ | `Legit_<version>_universal.dmg`: drag Legit to Applications | The app is not notarized, so macOS blocks the first start. On macOS 15 or later: try to open Legit once, then go to **System Settings › Privacy & Security** and choose **Open Anyway**. On macOS 14 or earlier: right-click Legit in Applications, choose **Open**, then **Open** again. |
 | Windows 10/11 | `Legit_<version>_x64-setup.exe` or `.msi` | The installer is not signed. If SmartScreen appears, choose **More info › Run anyway**. |
 | Linux | `Legit_<version>_amd64.AppImage` (make it executable) or `.deb` | Needs WebKitGTK 4.1, which current Ubuntu, Debian and Fedora install with the desktop. |
 

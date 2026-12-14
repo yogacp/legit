@@ -85,10 +85,7 @@ The first stable release of Legit: a local interface for git in the spirit of la
 
 ### Install
 
-- **Desktop app**: download it from this release. It needs only git.
-  - macOS 11+: `Legit_1.0.0_universal.dmg` (Apple Silicon and Intel). The app is not notarized; the first time, right-click Legit in Applications and choose **Open**.
-  - Windows 10/11: `.msi` or `setup.exe`. If SmartScreen appears, choose **More info › Run anyway**.
-  - Linux: `.AppImage` or `.deb` (needs WebKitGTK 4.1).
+- **Desktop app**: this version has no downloadable files. Get the app from the [latest release](https://github.com/yogacp/legit/releases/latest) (macOS), or see [INSTALLATION.md](INSTALLATION.md) to build it.
 - **From source** (Node.js 22+): `./setup.sh` or `setup.cmd`, then `npm start`. **Docker:** `docker compose up`.
 
 ### Highlights

@@ -41,7 +41,7 @@ Details for Tauri: [v2.tauri.app/start/prerequisites](https://v2.tauri.app/start
 ## 1. Desktop app
 
 1. Open [Releases](https://github.com/yogacp/legit/releases) and download the file for your system.
-2. **macOS (Apple silicon and Intel):** open `Legit_<version>_universal.dmg` and drag Legit to Applications. The app is not notarized yet. The first time, right-click Legit, choose **Open**, then **Open** again. You can also allow it in **System Settings › Privacy & Security**.
+2. **macOS (Apple silicon and Intel):** open `Legit_<version>_universal.dmg` and drag Legit to Applications. The app is not notarized yet, so macOS blocks the first start. On macOS 15 or later: try to open Legit once, then go to **System Settings › Privacy & Security** and choose **Open Anyway**. On macOS 14 or earlier: right-click Legit, choose **Open**, then **Open** again.
 3. **Windows:** run the `.exe` or `.msi`. The installer is not signed. If SmartScreen appears, choose **More info › Run anyway**. *Not verified on Windows yet.*
 4. **Linux:** make the `.AppImage` executable, or install the `.deb`. It needs WebKitGTK 4.1, which current Ubuntu, Debian and Fedora install with the desktop. *Not verified on Linux yet.*
 
