@@ -17,7 +17,7 @@ Measured on the maintainer's Mac (Apple silicon, macOS 26) unless marked as an e
 | | Minimum | Recommended | Notes |
 |---|---|---|---|
 | **RAM, browser server** | 512 MB free | 4 GB total | **Measured:** the Legit server uses about 59 MB when idle. Git commands and large repositories add to this while they run. The recommendation is an estimate for the whole system. |
-| **RAM, desktop app** | 4 GB total | 8 GB total | Estimate. Not measured. |
+| **RAM, desktop app** | 4 GB total | 8 GB total | **Measured** on the maintainer's Mac (one session): about 50–75 MB when idle, counting all Legit processes including the WebKit helpers. About 210 MB during heavy use (several repositories, a clone, history), and it drops back to about 75 MB after idle. Windows and Linux are not measured. The recommendation is an estimate. |
 | **RAM, building the desktop app** | 8 GB total | 16 GB total | Estimate. The Rust compile is the heavy step. Not measured. |
 | **Disk, running from a release** | 300 MB | 1 GB | **Measured:** the universal macOS app takes about 300 MB on disk; the Apple silicon DMG is 47 MB. |
 | **Disk, from source (browser)** | 1 GB free | 2 GB free | **Measured:** `node_modules` is about 122 MB and the Node.js runtime cache is about 396 MB after a desktop build. Without the desktop build the cache is not needed. |
