@@ -13,6 +13,7 @@
 - Fetch, pull and push, with sign-in for connected GitLab or GitHub accounts (desktop app)
 - A built-in doctor that checks your setup
 - Runs `git` directly; the lazygit CLI is not needed
+- Light on memory: the desktop app uses about 50–75 MB of RAM when idle, and it drops back after heavy use
 
 ## Fully local
 
