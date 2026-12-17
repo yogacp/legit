@@ -7,7 +7,6 @@ const PATHS = [
   'bruno/api-doc-inbound-putaway-b2c',
   'bruno/api-doc-wms-blind-counting',
   'CARE',
-  'MyProjects/agenttrail',
   'MyProjects/lazygit-ui',
   'SDKs/flutter',
 ];
@@ -57,7 +56,6 @@ describe('visibleRows', () => {
       '  api-doc-wms-blind-counting',
       'CARE',
       'MyProjects',
-      '  agenttrail',
       '  lazygit-ui',
       'SDKs',
       '  flutter',
